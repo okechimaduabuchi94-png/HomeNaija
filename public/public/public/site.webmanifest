@@ -1,0 +1,18 @@
+
+{
+  "name": "HOME NAIJA",
+  "short_name": "HOME NAIJA",
+  "description": "Discover beautiful homes and properties across Nigeria.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#153c2a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
