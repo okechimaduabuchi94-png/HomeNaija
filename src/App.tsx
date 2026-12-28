@@ -1,271 +1,1089 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 
-interface Property {
+type AccountRole = "seeker" | "agent";
+type ActiveView = "marketplace" | "seeker-dash" | "agent-dash" | "admin-dash";
+type BoostTier = "None" | "Spotlight" | "Featured" | "VIP";
+
+interface UserAccount {
+  id: string;
+  name: string;
+  email: string;
+  whatsapp: string;
+  role: AccountRole;
+  agencyOrBio: string;
+}
+
+interface PropertyListing {
   id: string;
   title: string;
-  type: string;
+  type: "For Rent" | "For Sale" | "Shortlet" | "Land" | "Commercial";
   location: string;
   price: string;
-  landlordName: string;
+  ownerId: string;
+  ownerName: string;
   whatsapp: string;
+  boostTier: BoostTier;
+  boostExpiresAt: number;
+  approved: boolean;
+  createdAt: number;
 }
+
+interface InspectionBooking {
+  id: string;
+  propertyId: string;
+  propertyTitle: string;
+  seekerId: string;
+  seekerName: string;
+  seekerWhatsapp: string;
+  agentId: string;
+  preferredDate: string;
+  preferredTime: string;
+  status: "Pending" | "Confirmed" | "Declined";
+  createdAt: number;
+}
+
+interface DirectMessage {
+  id: string;
+  propertyId: string;
+  propertyTitle: string;
+  senderId: string;
+  senderName: string;
+  receiverId: string;
+  body: string;
+  createdAt: number;
+}
+
+interface BoostPlan {
+  tier: Exclude<BoostTier, "None">;
+  label: string;
+  priceNgn: string;
+  durationDays: number;
+  perk: string;
+}
+
+const BOOST_PLANS: BoostPlan[] = [
+  {
+    tier: "Spotlight",
+    label: "Spotlight Boost",
+    priceNgn: "₦5,000",
+    durationDays: 7,
+    perk: "Pinned above standard listings for 7 days",
+  },
+  {
+    tier: "Featured",
+    label: "Featured Boost",
+    priceNgn: "₦12,000",
+    durationDays: 14,
+    perk: "Priority badge + 14-day top placement",
+  },
+  {
+    tier: "VIP",
+    label: "VIP Homepage Boost",
+    priceNgn: "₦25,000",
+    durationDays: 30,
+    perk: "Maximum visibility + 30-day VIP tag",
+  },
+];
+
+const BOOST_RANK: Record<BoostTier, number> = {
+  VIP: 3,
+  Featured: 2,
+  Spotlight: 1,
+  None: 0,
+};
+
+const STORAGE_KEYS = {
+  users: "hn_users_v2",
+  session: "hn_session_v2",
+  listings: "hn_listings_v2",
+  saved: "hn_saved_v2",
+  inspections: "hn_inspections_v2",
+  messages: "hn_messages_v2",
+  adminPin: "hn_admin_pin_v2",
+};
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [showForm, setShowForm] = useState(false);
+  const [view, setView] = useState<ActiveView>("marketplace");
 
-  // Landlord form state
+  const [users, setUsers] = useState<UserAccount[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.users) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || "null");
+    } catch {
+      return null;
+    }
+  });
+  const [listings, setListings] = useState<PropertyListing[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.listings) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [savedIds, setSavedIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.saved) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [inspections, setInspections] = useState<InspectionBooking[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.inspections) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [messages, setMessages] = useState<DirectMessage[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.messages) || "[]");
+    } catch {
+      return [];
+    }
+  });
+
+  // Registration & profile edit state
+  const [regRole, setRegRole] = useState<AccountRole>("seeker");
+  const [regName, setRegName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regWhatsapp, setRegWhatsapp] = useState("");
+  const [regBio, setRegBio] = useState("");
+  const [editWhatsapp, setEditWhatsapp] = useState("");
+
+  // New listing form
   const [title, setTitle] = useState("");
-  const [type, setType] = useState("For Rent");
+  const [type, setType] = useState<PropertyListing["type"]>("For Rent");
   const [location, setLocation] = useState("");
   const [price, setPrice] = useState("");
-  const [landlordName, setLandlordName] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
+  const [listingWhatsapp, setListingWhatsapp] = useState("");
+  const [selectedBoost, setSelectedBoost] = useState<BoostTier>("None");
 
-  function handleAddProperty(e: React.FormEvent) {
+  // Direct message & inspection modal state
+  const [activeBookingProp, setActiveBookingProp] =
+    useState<PropertyListing | null>(null);
+  const [bookDate, setBookDate] = useState("");
+  const [bookTime, setBookTime] = useState("10:00");
+
+  const [activeChatProp, setActiveChatProp] =
+    useState<PropertyListing | null>(null);
+  const [chatText, setChatText] = useState("");
+
+  // Filters & Admin
+  const [search, setSearch] = useState("");
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [adminPinInput, setAdminPinInput] = useState("");
+  const [adminPin, setAdminPin] = useState<string>(
+    () => localStorage.getItem(STORAGE_KEYS.adminPin) || "NAIJA-ADMIN-2026"
+  );
+  const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users));
+  }, [users]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(currentUser));
+    setEditWhatsapp(currentUser?.whatsapp || "");
+  }, [currentUser]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.listings, JSON.stringify(listings));
+  }, [listings]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedIds));
+  }, [savedIds]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.inspections, JSON.stringify(inspections));
+  }, [inspections]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.messages, JSON.stringify(messages));
+  }, [messages]);
+
+  function notify(msg: string) {
+    setToast(msg);
+    window.setTimeout(() => setToast(""), 3500);
+  }
+
+  function handleRegister(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || !location.trim() || !price.trim() || !landlordName.trim()) {
+    if (!regName.trim() || !regEmail.trim()) {
+      notify("Enter your name and email.");
       return;
     }
+    const cleanPhone = regWhatsapp.replace(/\D/g, "");
+    const existing = users.find(
+      (u) => u.email.toLowerCase() === regEmail.trim().toLowerCase()
+    );
+    const account: UserAccount = existing
+      ? {
+          ...existing,
+          name: regName.trim(),
+          whatsapp: cleanPhone || existing.whatsapp,
+          role: regRole,
+          agencyOrBio: regBio.trim(),
+        }
+      : {
+          id: `usr_${Date.now()}`,
+          name: regName.trim(),
+          email: regEmail.trim().toLowerCase(),
+          whatsapp: cleanPhone,
+          role: regRole,
+          agencyOrBio: regBio.trim(),
+        };
 
-    const newProperty: Property = {
-      id: Date.now().toString(),
+    setUsers((prev) =>
+      existing
+        ? prev.map((u) => (u.id === existing.id ? account : u))
+        : [account, ...prev]
+    );
+    setCurrentUser(account);
+    setRegName("");
+    setRegEmail("");
+    setRegWhatsapp("");
+    setRegBio("");
+    setView(regRole === "agent" ? "agent-dash" : "seeker-dash");
+    notify(`Signed in as ${account.name} (${account.role}).`);
+  }
+
+  function handleUpdateWhatsapp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentUser) return;
+    const clean = editWhatsapp.replace(/\D/g, "");
+    if (!clean) {
+      notify("Enter a valid WhatsApp number with country code (e.g. 23480...).");
+      return;
+    }
+    const updatedUser = { ...currentUser, whatsapp: clean };
+    setCurrentUser(updatedUser);
+    setUsers((prev) =>
+      prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
+    );
+    setListings((prev) =>
+      prev.map((l) =>
+        l.ownerId === updatedUser.id ? { ...l, whatsapp: clean } : l
+      )
+    );
+    notify("WhatsApp number updated on your profile and listings.");
+  }
+
+  function computeBoostExpiry(tier: BoostTier) {
+    const plan = BOOST_PLANS.find((p) => p.tier === tier);
+    return plan ? Date.now() + plan.durationDays * 86400000 : 0;
+  }
+
+  function handleCreateListing(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentUser || currentUser.role !== "agent") {
+      notify("Register as an Agent first.");
+      return;
+    }
+    if (!title.trim() || !location.trim() || !price.trim()) {
+      notify("Complete title, location, and price.");
+      return;
+    }
+    const newItem: PropertyListing = {
+      id: `prop_${Date.now()}`,
       title: title.trim(),
       type,
       location: location.trim(),
       price: price.trim(),
-      landlordName: landlordName.trim(),
-      whatsapp: whatsapp.replace(/\D/g, ""),
+      ownerId: currentUser.id,
+      ownerName: currentUser.name,
+      whatsapp: (listingWhatsapp || currentUser.whatsapp).replace(/\D/g, ""),
+      boostTier: selectedBoost,
+      boostExpiresAt: computeBoostExpiry(selectedBoost),
+      approved: false,
+      createdAt: Date.now(),
     };
-
-    setProperties((prev) => [newProperty, ...prev]);
+    setListings((prev) => [newItem, ...prev]);
     setTitle("");
     setLocation("");
     setPrice("");
-    setLandlordName("");
-    setWhatsapp("");
-    setShowForm(false);
+    setListingWhatsapp("");
+    setSelectedBoost("None");
+    notify("Listing submitted! Approve it in Admin Dashboard to go live.");
   }
 
-  function getWhatsAppLink(p: Property) {
-    const text = encodeURIComponent(
-      `Hello ${p.landlordName}, I saw "${p.title}" in ${p.location} (${p.price}) on Home Naija. I would like to book an inspection.`
-    );
-    return p.whatsapp
-      ? `https://wa.me/${p.whatsapp}?text=${text}`
-      : `https://wa.me/?text=${text}`;
+  function handleBookInspection(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBookingProp) return;
+    if (!currentUser) {
+      notify("Please register as a House Seeker first to book an inspection.");
+      setActiveBookingProp(null);
+      setView("seeker-dash");
+      return;
+    }
+    if (!bookDate) {
+      notify("Pick a preferred inspection date.");
+      return;
+    }
+    const booking: InspectionBooking = {
+      id: `insp_${Date.now()}`,
+      propertyId: activeBookingProp.id,
+      propertyTitle: activeBookingProp.title,
+      seekerId: currentUser.id,
+      seekerName: currentUser.name,
+      seekerWhatsapp: currentUser.whatsapp,
+      agentId: activeBookingProp.ownerId,
+      preferredDate: bookDate,
+      preferredTime: bookTime,
+      status: "Pending",
+      createdAt: Date.now(),
+    };
+    setInspections((prev) => [booking, ...prev]);
+    setActiveBookingProp(null);
+    setBookDate("");
+    notify("Inspection booking sent directly to the agent!");
   }
+
+  function handleSendMessage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeChatProp || !chatText.trim()) return;
+    if (!currentUser) {
+      notify("Register first to send in-app messages.");
+      setActiveChatProp(null);
+      setView("seeker-dash");
+      return;
+    }
+    const msg: DirectMessage = {
+      id: `msg_${Date.now()}`,
+      propertyId: activeChatProp.id,
+      propertyTitle: activeChatProp.title,
+      senderId: currentUser.id,
+      senderName: currentUser.name,
+      receiverId: activeChatProp.ownerId,
+      body: chatText.trim(),
+      createdAt: Date.now(),
+    };
+    setMessages((prev) => [...prev, msg]);
+    setChatText("");
+    notify("Message delivered in-app.");
+  }
+
+  function getWhatsAppHref(phone: string, text: string) {
+    const clean = phone.replace(/\D/g, "");
+    return clean
+      ? `https://wa.me/${clean}?text=${encodeURIComponent(text)}`
+      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  }
+
+  const publicListings = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const now = Date.now();
+    return listings
+      .filter((item) => item.approved)
+      .filter(
+        (item) =>
+          !q ||
+          item.title.toLowerCase().includes(q) ||
+          item.location.toLowerCase().includes(q) ||
+          item.ownerName.toLowerCase().includes(q)
+      )
+      .sort((a, b) => {
+        const aActive = a.boostExpiresAt > now ? BOOST_RANK[a.boostTier] : 0;
+        const bActive = b.boostExpiresAt > now ? BOOST_RANK[b.boostTier] : 0;
+        if (bActive !== aActive) return bActive - aActive;
+        return b.createdAt - a.createdAt;
+      });
+  }, [listings, search]);
+
+  const myListings = useMemo(
+    () => (currentUser ? listings.filter((l) => l.ownerId === currentUser.id) : []),
+    [listings, currentUser]
+  );
+
+  const myInspections = useMemo(() => {
+    if (!currentUser) return [];
+    return currentUser.role === "agent"
+      ? inspections.filter((i) => i.agentId === currentUser.id)
+      : inspections.filter((i) => i.seekerId === currentUser.id);
+  }, [inspections, currentUser]);
+
+  const myMessages = useMemo(() => {
+    if (!currentUser) return [];
+    return messages.filter(
+      (m) => m.senderId === currentUser.id || m.receiverId === currentUser.id
+    );
+  }, [messages, currentUser]);
+
+  const activeThreadMessages = useMemo(() => {
+    if (!activeChatProp) return [];
+    return messages.filter((m) => m.propertyId === activeChatProp.id);
+  }, [messages, activeChatProp]);
+
+  const savedListings = useMemo(
+    () => listings.filter((l) => savedIds.includes(l.id) && l.approved),
+    [listings, savedIds]
+  );
+
+  const revenueEstimate = useMemo(() => {
+    const prices: Record<BoostTier, number> = {
+      None: 0,
+      Spotlight: 5000,
+      Featured: 12000,
+      VIP: 25000,
+    };
+    return listings.reduce((sum, l) => sum + prices[l.boostTier], 0);
+  }, [listings]);
 
   return (
     <>
       <nav className="navbar">
-        <a href="#home" className="logo">
+        <a href="#home" className="logo" onClick={() => setView("marketplace")}>
           HOME <span>NAIJA</span>
         </a>
-
         <div className={`nav-links ${menuOpen ? "open" : ""}`}>
-          <a href="#home" onClick={() => setMenuOpen(false)}>
-            Home
-          </a>
-          <a href="#properties" onClick={() => setMenuOpen(false)}>
-            Properties
-          </a>
-          <a href="#about" onClick={() => setMenuOpen(false)}>
-            About
-          </a>
-          <a href="#contact" onClick={() => setMenuOpen(false)}>
-            Contact
-          </a>
+          <button
+            className="nav-btn"
+            onClick={() => {
+              setView("marketplace");
+              setMenuOpen(false);
+            }}
+          >
+            Marketplace
+          </button>
+          <button
+            className="nav-btn"
+            onClick={() => {
+              setView("seeker-dash");
+              setMenuOpen(false);
+            }}
+          >
+            Seeker Dashboard
+          </button>
+          <button
+            className="nav-btn"
+            onClick={() => {
+              setView("agent-dash");
+              setMenuOpen(false);
+            }}
+          >
+            Agent Dashboard
+          </button>
+          <button
+            className="nav-btn"
+            onClick={() => {
+              setView("admin-dash");
+              setMenuOpen(false);
+            }}
+          >
+            Admin
+          </button>
         </div>
-
-        <a
-          href="#properties"
+        <button
           className="list-button"
-          onClick={() => setShowForm(true)}
+          style={{ border: "none", cursor: "pointer" }}
+          onClick={() => {
+            setRegRole("agent");
+            setView("agent-dash");
+          }}
         >
-          List Property
-        </a>
-
+          {currentUser ? `${currentUser.name} (${currentUser.role})` : "Register / Login"}
+        </button>
         <button
           className="menu-toggle"
-          onClick={() => setMenuOpen((prev) => !prev)}
+          onClick={() => setMenuOpen((p) => !p)}
           aria-label="Toggle menu"
         >
           ☰
         </button>
       </nav>
 
+      {toast && <div className="hn-toast">{toast}</div>}
+
       <section id="home" className="hero">
         <div className="hero-content">
-          <p className="eyebrow">DIRECT LANDLORDS &amp; HOUSE SEEKERS</p>
+          <p className="eyebrow">AGENTS · SEEKERS · DIRECT MESSAGING</p>
           <h1>
             Find Your Place,
             <span>Build Your Future.</span>
           </h1>
           <p className="hero-description">
-            Connect directly with property owners and house seekers across
-            Nigeria—no middlemen, no demo listings.
+            Message agents directly inside the app, book physical inspections in
+            one click, update your WhatsApp number anytime, and boost listings.
           </p>
-          <a href="#properties" className="primary-button">
-            Browse Listings
-          </a>
-        </div>
-      </section>
-
-      <section id="properties" className="properties">
-        <h2>{showForm ? "Post a Property (Landlord)" : "Available Properties"}</h2>
-
-        {showForm ? (
-          <form
-            onSubmit={handleAddProperty}
-            style={{
-              maxWidth: "560px",
-              margin: "0 auto",
-              textAlign: "left",
-              display: "grid",
-              gap: "14px",
-            }}
-          >
-            <input
-              type="text"
-              placeholder="Property Title (e.g. 2-Bedroom Flat)"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
-            />
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
-            >
-              <option value="For Rent">For Rent</option>
-              <option value="For Sale">For Sale</option>
-              <option value="Shortlet">Shortlet</option>
-              <option value="Land">Land</option>
-              <option value="Commercial">Commercial</option>
-            </select>
-            <input
-              type="text"
-              placeholder="Location (e.g. Choba, Port Harcourt)"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              required
-              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
-            />
-            <input
-              type="text"
-              placeholder="Price (e.g. ₦1,500,000 / yr)"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              required
-              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
-            />
-            <input
-              type="text"
-              placeholder="Landlord Name"
-              value={landlordName}
-              onChange={(e) => setLandlordName(e.target.value)}
-              required
-              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
-            />
-            <input
-              type="text"
-              placeholder="WhatsApp Number (e.g. 2348012345678)"
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
-            />
-            <div style={{ display: "flex", gap: "12px" }}>
-              <button
-                type="submit"
-                className="primary-button"
-                style={{ border: "none", cursor: "pointer", flex: 1 }}
-              >
-                Publish Listing
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                style={{
-                  padding: "14px 24px",
-                  borderRadius: "6px",
-                  border: "1px solid #153c2a",
-                  background: "white",
-                  color: "#153c2a",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : properties.length === 0 ? (
-          <div>
-            <p style={{ color: "#666", marginBottom: "24px" }}>
-              No landlord listings have been published yet.
-            </p>
+          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
             <button
               className="primary-button"
               style={{ border: "none", cursor: "pointer" }}
-              onClick={() => setShowForm(true)}
+              onClick={() => setView("marketplace")}
             >
-              Post as Landlord
+              Browse Listings
+            </button>
+            <button
+              className="secondary-hero-btn"
+              onClick={() => {
+                setRegRole("seeker");
+                setView("seeker-dash");
+              }}
+            >
+              Register as Seeker
+            </button>
+            <button
+              className="secondary-hero-btn"
+              onClick={() => {
+                setRegRole("agent");
+                setView("agent-dash");
+              }}
+            >
+              Register as Agent
             </button>
           </div>
-        ) : (
-          <div className="property-grid">
-            {properties.map((p) => (
-              <div key={p.id} className="property-card">
-                <div className="property-image house-one">
-                  <span>{p.type}</span>
-                </div>
-                <div className="property-info">
-                  <h3>{p.title}</h3>
-                  <p>{p.location}</p>
-                  <strong>{p.price}</strong>
-                  <p style={{ marginTop: "10px", fontSize: "14px" }}>
-                    Landlord: {p.landlordName}
-                  </p>
-                  <a
-                    href={getWhatsAppLink(p)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="primary-button"
-                    style={{ marginTop: "12px" }}
+        </div>
+      </section>
+
+      <main className="hn-workspace">
+        {view === "marketplace" && (
+          <section className="properties">
+            <h2>Approved &amp; Boosted Properties</h2>
+            <div className="hn-toolbar">
+              <input
+                type="text"
+                placeholder="Search area, city, title, or agent..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            {publicListings.length === 0 ? (
+              <p className="hn-muted">
+                No approved listings yet. Register as an Agent, post a property,
+                and approve it inside Admin.
+              </p>
+            ) : (
+              <div className="property-grid">
+                {publicListings.map((item) => {
+                  const isBoosted =
+                    item.boostExpiresAt > Date.now() && item.boostTier !== "None";
+                  const saved = savedIds.includes(item.id);
+                  return (
+                    <div key={item.id} className="property-card">
+                      <div className="property-image house-one">
+                        <span>
+                          {isBoosted ? `${item.boostTier} · ${item.type}` : item.type}
+                        </span>
+                      </div>
+                      <div className="property-info">
+                        <h3>{item.title}</h3>
+                        <p>{item.location}</p>
+                        <strong>{item.price}</strong>
+                        <p className="hn-meta-line">Agent: {item.ownerName}</p>
+                        <div className="hn-card-row">
+                          <button
+                            className="primary-button"
+                            style={{ border: "none", cursor: "pointer" }}
+                            onClick={() => setActiveBookingProp(item)}
+                          >
+                            Book Inspection
+                          </button>
+                          <button
+                            className="hn-btn-ghost"
+                            onClick={() => setActiveChatProp(item)}
+                          >
+                            Message
+                          </button>
+                          <a
+                            href={getWhatsAppHref(
+                              item.whatsapp,
+                              `Hello ${item.ownerName}, I saw "${item.title}" in ${item.location} (${item.price}) on Home Naija.`
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="hn-btn-ghost"
+                          >
+                            WhatsApp
+                          </a>
+                          <button
+                            className="hn-btn-ghost"
+                            onClick={() =>
+                              setSavedIds((prev) =>
+                                prev.includes(item.id)
+                                  ? prev.filter((x) => x !== item.id)
+                                  : [...prev, item.id]
+                              )
+                            }
+                          >
+                            {saved ? "Saved" : "Save"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {(view === "seeker-dash" || view === "agent-dash") && (
+          <section className="hn-panel-wrap">
+            <div className="hn-dash-grid">
+              <div className="hn-box">
+                <h3>
+                  {view === "agent-dash"
+                    ? "Agent Registration & WhatsApp Settings"
+                    : "Seeker Registration & WhatsApp Settings"}
+                </h3>
+                <form onSubmit={handleRegister} className="hn-form">
+                  <select
+                    value={regRole}
+                    onChange={(e) => setRegRole(e.target.value as AccountRole)}
                   >
-                    Book Inspection
-                  </a>
+                    <option value="seeker">Register as House Seeker</option>
+                    <option value="agent">Register as Agent</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Full Name / Agency Name *"
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="email"
+                    placeholder="Email Address *"
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="WhatsApp Number (e.g. 2348012345678)"
+                    value={regWhatsapp}
+                    onChange={(e) => setRegWhatsapp(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder={
+                      regRole === "agent"
+                        ? "Areas covered (e.g. Port Harcourt, Lagos)"
+                        : "Preferred budget & locations"
+                    }
+                    value={regBio}
+                    onChange={(e) => setRegBio(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    style={{ border: "none", cursor: "pointer" }}
+                  >
+                    Save Account
+                  </button>
+                </form>
+
+                {currentUser && (
+                  <div style={{ marginTop: "20px", borderTop: "1px solid #e3ebe6", paddingTop: "16px" }}>
+                    <h4>Update My WhatsApp Number</h4>
+                    <form onSubmit={handleUpdateWhatsapp} className="hn-pin-row">
+                      <input
+                        type="text"
+                        placeholder="2348012345678"
+                        value={editWhatsapp}
+                        onChange={(e) => setEditWhatsapp(e.target.value)}
+                      />
+                      <button type="submit" className="hn-btn-ghost">
+                        Update WhatsApp
+                      </button>
+                    </form>
+                    <div className="hn-session-bar">
+                      <span>
+                        Active: <strong>{currentUser.name}</strong> ({currentUser.role})
+                      </span>
+                      <button
+                        className="hn-btn-ghost"
+                        onClick={() => setCurrentUser(null)}
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {view === "seeker-dash" ? (
+                <div className="hn-box">
+                  <h3>House Seeker Dashboard</h3>
+                  <h4>My Inspection Bookings ({myInspections.length})</h4>
+                  <div className="hn-stack">
+                    {myInspections.map((b) => (
+                      <div key={b.id} className="hn-row-item">
+                        <div>
+                          <strong>{b.propertyTitle}</strong>
+                          <div className="hn-muted">
+                            {b.preferredDate} at {b.preferredTime} · {b.status}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <h4 style={{ marginTop: "20px" }}>
+                    Direct Messages ({myMessages.length})
+                  </h4>
+                  <div className="hn-stack">
+                    {myMessages.map((m) => (
+                      <div key={m.id} className="hn-row-item">
+                        <div>
+                          <strong>{m.propertyTitle}</strong>
+                          <div className="hn-muted">
+                            {m.senderName}: {m.body}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <h4 style={{ marginTop: "20px" }}>
+                    Saved Properties ({savedListings.length})
+                  </h4>
+                  <div className="hn-stack">
+                    {savedListings.map((item) => (
+                      <div key={item.id} className="hn-row-item">
+                        <div>
+                          <strong>{item.title}</strong>
+                          <div className="hn-muted">
+                            {item.location} · {item.price}
+                          </div>
+                        </div>
+                        <button
+                          className="hn-btn-ghost"
+                          onClick={() => setActiveChatProp(item)}
+                        >
+                          Message
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="hn-box">
+                  <h3>Agent Dashboard — Listings, Bookings &amp; Messages</h3>
+                  <form onSubmit={handleCreateListing} className="hn-form">
+                    <input
+                      type="text"
+                      placeholder="Property Title *"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      required
+                    />
+                    <select
+                      value={type}
+                      onChange={(e) =>
+                        setType(e.target.value as PropertyListing["type"])
+                      }
+                    >
+                      <option value="For Rent">For Rent</option>
+                      <option value="For Sale">For Sale</option>
+                      <option value="Shortlet">Shortlet</option>
+                      <option value="Land">Land</option>
+                      <option value="Commercial">Commercial</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Location *"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="Price (e.g. ₦2,800,000 / yr) *"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="WhatsApp Number (defaults to your profile)"
+                      value={listingWhatsapp}
+                      onChange={(e) => setListingWhatsapp(e.target.value)}
+                    />
+                    <select
+                      value={selectedBoost}
+                      onChange={(e) => setSelectedBoost(e.target.value as BoostTier)}
+                    >
+                      <option value="None">Standard (Free)</option>
+                      {BOOST_PLANS.map((plan) => (
+                        <option key={plan.tier} value={plan.tier}>
+                          {plan.label} — {plan.priceNgn} ({plan.durationDays}d)
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      className="primary-button"
+                      style={{ border: "none", cursor: "pointer" }}
+                    >
+                      Submit Listing
+                    </button>
+                  </form>
+
+                  <h4 style={{ marginTop: "20px" }}>
+                    Inspection Requests ({myInspections.length})
+                  </h4>
+                  <div className="hn-stack">
+                    {myInspections.map((b) => (
+                      <div key={b.id} className="hn-row-item">
+                        <div>
+                          <strong>{b.propertyTitle}</strong>
+                          <div className="hn-muted">
+                            {b.seekerName} · {b.preferredDate} at {b.preferredTime} ·{" "}
+                            {b.status}
+                          </div>
+                        </div>
+                        <div className="hn-card-row">
+                          <button
+                            className="hn-btn-ghost"
+                            onClick={() =>
+                              setInspections((prev) =>
+                                prev.map((x) =>
+                                  x.id === b.id ? { ...x, status: "Confirmed" } : x
+                                )
+                              )
+                            }
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            className="hn-btn-danger"
+                            onClick={() =>
+                              setInspections((prev) =>
+                                prev.map((x) =>
+                                  x.id === b.id ? { ...x, status: "Declined" } : x
+                                )
+                              )
+                            }
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <h4 style={{ marginTop: "20px" }}>
+                    My Listings ({myListings.length})
+                  </h4>
+                  <div className="hn-stack">
+                    {myListings.map((item) => (
+                      <div key={item.id} className="hn-row-item">
+                        <div>
+                          <strong>{item.title}</strong>
+                          <div className="hn-muted">
+                            {item.approved ? "Approved" : "Pending Admin"} · Boost:{" "}
+                            {item.boostTier}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {view === "admin-dash" && (
+          <section className="hn-panel-wrap">
+            {!adminUnlocked ? (
+              <div className="hn-box" style={{ maxWidth: "460px", margin: "0 auto" }}>
+                <h3>Admin Dashboard Lock</h3>
+                <p className="hn-muted">
+                  Default PIN: <code>NAIJA-ADMIN-2026</code>
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (adminPinInput.trim() === adminPin) {
+                      setAdminUnlocked(true);
+                      setAdminPinInput("");
+                    } else {
+                      notify("Incorrect admin PIN.");
+                    }
+                  }}
+                  className="hn-form"
+                >
+                  <input
+                    type="password"
+                    placeholder="Enter Admin PIN"
+                    value={adminPinInput}
+                    onChange={(e) => setAdminPinInput(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    style={{ border: "none", cursor: "pointer" }}
+                  >
+                    Unlock Admin
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <div className="hn-box">
+                <div className="hn-admin-head">
+                  <h3>Admin Dashboard</h3>
+                  <button
+                    className="hn-btn-ghost"
+                    onClick={() => setAdminUnlocked(false)}
+                  >
+                    Lock
+                  </button>
+                </div>
+                <div className="hn-stats">
+                  <div className="hn-stat">
+                    <span>Users</span>
+                    <strong>{users.length}</strong>
+                  </div>
+                  <div className="hn-stat">
+                    <span>Listings</span>
+                    <strong>{listings.length}</strong>
+                  </div>
+                  <div className="hn-stat">
+                    <span>Est. Boost Volume</span>
+                    <strong>₦{revenueEstimate.toLocaleString()}</strong>
+                  </div>
+                </div>
+                <h4 style={{ marginTop: "18px" }}>Approve &amp; Manage Listings</h4>
+                <div className="hn-stack">
+                  {listings.map((item) => (
+                    <div key={item.id} className="hn-row-item">
+                      <div>
+                        <strong>{item.title}</strong>
+                        <div className="hn-muted">
+                          {item.ownerName} · {item.location} ·{" "}
+                          {item.approved ? "LIVE" : "PENDING"}
+                        </div>
+                      </div>
+                      <div className="hn-card-row">
+                        <button
+                          className="hn-btn-ghost"
+                          onClick={() =>
+                            setListings((prev) =>
+                              prev.map((l) =>
+                                l.id === item.id
+                                  ? { ...l, approved: !l.approved }
+                                  : l
+                              )
+                            )
+                          }
+                        >
+                          {item.approved ? "Unpublish" : "Approve"}
+                        </button>
+                        <button
+                          className="hn-btn-danger"
+                          onClick={() =>
+                            setListings((prev) =>
+                              prev.filter((l) => l.id !== item.id)
+                            )
+                          }
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+          </section>
         )}
-      </section>
+      </main>
 
-      <section id="about" className="about">
-        <h2>About Home Naija</h2>
-        <p>
-          Home Naija connects direct landlords and house seekers across Nigeria
-          for transparent rentals, sales, shortlets, land, and commercial
-          spaces—with direct WhatsApp inspection booking.
-        </p>
-      </section>
+      {activeBookingProp && (
+        <div
+          className="hn-modal-backdrop"
+          onClick={() => setActiveBookingProp(null)}
+        >
+          <div className="hn-box" style={{ maxWidth: "440px", width: "100%" }} onClick={(e) => e.stopPropagation()}>
+            <h3>Book Inspection</h3>
+            <p className="hn-muted">
+              {activeBookingProp.title} · Agent: {activeBookingProp.ownerName}
+            </p>
+            <form onSubmit={handleBookInspection} className="hn-form">
+              <input
+                type="date"
+                value={bookDate}
+                onChange={(e) => setBookDate(e.target.value)}
+                required
+              />
+              <input
+                type="time"
+                value={bookTime}
+                onChange={(e) => setBookTime(e.target.value)}
+                required
+              />
+              <div className="hn-card-row">
+                <button type="submit" className="primary-button" style={{ border: "none", cursor: "pointer" }}>
+                  Send Booking Request
+                </button>
+                <button
+                  type="button"
+                  className="hn-btn-ghost"
+                  onClick={() => setActiveBookingProp(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-      <section id="contact" className="contact">
-        <h2>Ready to List Your Property?</h2>
-        <p>Reach serious house seekers directly without middlemen.</p>
-        <a href="#properties" onClick={() => setShowForm(true)}>
-          List as Landlord
-        </a>
-      </section>
+      {activeChatProp && (
+        <div
+          className="hn-modal-backdrop"
+          onClick={() => setActiveChatProp(null)}
+        >
+          <div className="hn-box" style={{ maxWidth: "480px", width: "100%" }} onClick={(e) => e.stopPropagation()}>
+            <h3>Direct Message — {activeChatProp.title}</h3>
+            <div className="hn-stack" style={{ maxHeight: "240px", overflowY: "auto", marginBottom: "12px" }}>
+              {activeThreadMessages.length === 0 ? (
+                <p className="hn-muted">No messages yet. Say hello to {activeChatProp.ownerName}!</p>
+              ) : (
+                activeThreadMessages.map((m) => (
+                  <div key={m.id} className="hn-row-item">
+                    <div>
+                      <strong>{m.senderName}</strong>
+                      <div className="hn-muted">{m.body}</div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <form onSubmit={handleSendMessage} className="hn-form">
+              <input
+                type="text"
+                placeholder="Write a direct message..."
+                value={chatText}
+                onChange={(e) => setChatText(e.target.value)}
+                required
+              />
+              <div className="hn-card-row">
+                <button type="submit" className="primary-button" style={{ border: "none", cursor: "pointer" }}>
+                  Send
+                </button>
+                <button
+                  type="button"
+                  className="hn-btn-ghost"
+                  onClick={() => setActiveChatProp(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <footer>
         <span>© {new Date().getFullYear()} Home Naija</span>
-        <span>Direct Landlords &amp; House Seekers</span>
+        <span>Agents · Seekers · Direct Messages · Inspections</span>
       </footer>
     </>
   );
