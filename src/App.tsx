@@ -1,333 +1,272 @@
+import { useState } from "react";
+import "./App.css";
 
-:root {
-  font-family: "Inter", Arial, sans-serif;
-  color: #17251e;
-  background: #ffffff;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+interface Property {
+  id: string;
+  title: string;
+  type: string;
+  location: string;
+  price: string;
+  landlordName: string;
+  whatsapp: string;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+export default function App() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [showForm, setShowForm] = useState(false);
 
-html {
-  scroll-behavior: smooth;
-}
+  // Landlord form state
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState("For Rent");
+  const [location, setLocation] = useState("");
+  const [price, setPrice] = useState("");
+  const [landlordName, setLandlordName] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
 
-body {
-  min-width: 320px;
-}
+  function handleAddProperty(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim() || !location.trim() || !price.trim() || !landlordName.trim()) {
+      return;
+    }
 
-a {
-  text-decoration: none;
-  color: inherit;
-}
+    const newProperty: Property = {
+      id: Date.now().toString(),
+      title: title.trim(),
+      type,
+      location: location.trim(),
+      price: price.trim(),
+      landlordName: landlordName.trim(),
+      whatsapp: whatsapp.replace(/\D/g, ""),
+    };
 
-.navbar {
-  width: 100%;
-  min-height: 80px;
-  padding: 18px 8%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #ffffff;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-}
-
-.logo {
-  font-size: 25px;
-  font-weight: 900;
-  color: #153c2a;
-}
-
-.logo span {
-  color: #d49b32;
-}
-
-.nav-links {
-  display: flex;
-  gap: 32px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.nav-links a:hover {
-  color: #d49b32;
-}
-
-.list-button,
-.primary-button {
-  background: #153c2a;
-  color: white;
-  padding: 14px 24px;
-  border-radius: 6px;
-  font-weight: 600;
-  display: inline-block;
-  transition: 0.3s;
-}
-
-.list-button:hover,
-.primary-button:hover {
-  background: #d49b32;
-  color: #17251e;
-}
-
-.menu-toggle {
-  display: none;
-  border: none;
-  background: none;
-  font-size: 27px;
-  cursor: pointer;
-}
-
-.hero {
-  min-height: 620px;
-  display: flex;
-  align-items: center;
-  padding: 80px 10%;
-  background:
-    linear-gradient(90deg, rgba(9, 28, 19, 0.88), rgba(9, 28, 19, 0.25)),
-    url("https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1800&q=85");
-  background-size: cover;
-  background-position: center;
-  color: white;
-}
-
-.hero-content {
-  max-width: 650px;
-}
-
-.eyebrow {
-  color: #d49b32;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 3px;
-  margin-bottom: 20px;
-}
-
-.hero h1 {
-  font-size: clamp(40px, 6vw, 68px);
-  line-height: 1.12;
-  margin-bottom: 25px;
-}
-
-.hero h1 span {
-  color: #e4b44e;
-  display: block;
-}
-
-.hero-description {
-  max-width: 520px;
-  font-size: 17px;
-  line-height: 1.8;
-  margin-bottom: 35px;
-  color: #eeeeee;
-}
-
-.properties {
-  padding: 100px 8%;
-  text-align: center;
-}
-
-.properties h2,
-.about h2 {
-  font-size: 36px;
-  margin-bottom: 45px;
-  color: #153c2a;
-}
-
-.property-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
-  text-align: left;
-}
-
-.property-card {
-  border-radius: 12px;
-  overflow: hidden;
-  background: white;
-  box-shadow: 0 5px 25px rgba(0, 0, 0, 0.08);
-  transition: transform 0.3s;
-}
-
-.property-card:hover {
-  transform: translateY(-8px);
-}
-
-.property-image {
-  height: 240px;
-  background-size: cover;
-  background-position: center;
-  position: relative;
-}
-
-.house-one {
-  background-image: url("https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=900&q=80");
-}
-
-.house-two {
-  background-image: url("https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=80");
-}
-
-.house-three {
-  background-image: url("https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?auto=format&fit=crop&w=900&q=80");
-}
-
-.property-image span {
-  position: absolute;
-  top: 18px;
-  left: 18px;
-  background: #d49b32;
-  color: #17251e;
-  padding: 8px 14px;
-  font-size: 12px;
-  font-weight: 800;
-  border-radius: 4px;
-}
-
-.property-info {
-  padding: 24px;
-}
-
-.property-info h3 {
-  font-size: 19px;
-  margin-bottom: 12px;
-}
-
-.property-info p {
-  color: #777;
-  margin-bottom: 18px;
-}
-
-.property-info strong {
-  color: #153c2a;
-  font-size: 17px;
-}
-
-.about {
-  background: #f5f7f4;
-  text-align: center;
-  padding: 100px 12%;
-}
-
-.about h2 {
-  margin-bottom: 20px;
-}
-
-.about > p:last-child {
-  max-width: 700px;
-  margin: auto;
-  color: #666;
-  font-size: 17px;
-  line-height: 1.9;
-}
-
-.contact {
-  padding: 90px 20px;
-  text-align: center;
-  background: #153c2a;
-  color: white;
-}
-
-.contact h2 {
-  font-size: 32px;
-  margin-bottom: 15px;
-}
-
-.contact p {
-  color: #ddd;
-  margin-bottom: 30px;
-}
-
-.contact a {
-  display: inline-block;
-  background: #d49b32;
-  color: #17251e;
-  padding: 14px 30px;
-  border-radius: 5px;
-  font-weight: 700;
-}
-
-footer {
-  background: #10271b;
-  color: white;
-  padding: 25px 8%;
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-
-@media (max-width: 900px) {
-  .property-grid {
-    grid-template-columns: repeat(2, 1fr);
+    setProperties((prev) => [newProperty, ...prev]);
+    setTitle("");
+    setLocation("");
+    setPrice("");
+    setLandlordName("");
+    setWhatsapp("");
+    setShowForm(false);
   }
 
-  .nav-links {
-    gap: 15px;
-  }
-}
-
-@media (max-width: 650px) {
-  .navbar {
-    padding: 18px 5%;
-  }
-
-  .menu-toggle {
-    display: block;
+  function getWhatsAppLink(p: Property) {
+    const text = encodeURIComponent(
+      `Hello ${p.landlordName}, I saw "${p.title}" in ${p.location} (${p.price}) on Home Naija. I would like to book an inspection.`
+    );
+    return p.whatsapp
+      ? `https://wa.me/${p.whatsapp}?text=${text}`
+      : `https://wa.me/?text=${text}`;
   }
 
-  .nav-links {
-    display: none;
-    position: absolute;
-    top: 75px;
-    left: 0;
-    width: 100%;
-    background: white;
-    flex-direction: column;
-    padding: 25px;
-  }
+  return (
+    <>
+      <nav className="navbar">
+        <a href="#home" className="logo">
+          HOME <span>NAIJA</span>
+        </a>
 
-  .nav-links.open {
-    display: flex;
-  }
+        <div className={`nav-links ${menuOpen ? "open" : ""}`}>
+          <a href="#home" onClick={() => setMenuOpen(false)}>
+            Home
+          </a>
+          <a href="#properties" onClick={() => setMenuOpen(false)}>
+            Properties
+          </a>
+          <a href="#about" onClick={() => setMenuOpen(false)}>
+            About
+          </a>
+          <a href="#contact" onClick={() => setMenuOpen(false)}>
+            Contact
+          </a>
+        </div>
 
-  .list-button {
-    display: none;
-  }
+        <a
+          href="#properties"
+          className="list-button"
+          onClick={() => setShowForm(true)}
+        >
+          List Property
+        </a>
 
-  .hero {
-    min-height: 550px;
-    padding: 65px 7%;
-  }
+        <button
+          className="menu-toggle"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-label="Toggle menu"
+        >
+          ☰
+        </button>
+      </nav>
 
-  .property-grid {
-    grid-template-columns: 1fr;
-  }
+      <section id="home" className="hero">
+        <div className="hero-content">
+          <p className="eyebrow">DIRECT LANDLORDS &amp; HOUSE SEEKERS</p>
+          <h1>
+            Find Your Place,
+            <span>Build Your Future.</span>
+          </h1>
+          <p className="hero-description">
+            Connect directly with property owners and house seekers across
+            Nigeria—no middlemen, no demo listings.
+          </p>
+          <a href="#properties" className="primary-button">
+            Browse Listings
+          </a>
+        </div>
+      </section>
 
-  .properties {
-    padding: 70px 6%;
-  }
+      <section id="properties" className="properties">
+        <h2>{showForm ? "Post a Property (Landlord)" : "Available Properties"}</h2>
 
-  .properties h2,
-  .about h2 {
-    font-size: 28px;
-  }
+        {showForm ? (
+          <form
+            onSubmit={handleAddProperty}
+            style={{
+              maxWidth: "560px",
+              margin: "0 auto",
+              textAlign: "left",
+              display: "grid",
+              gap: "14px",
+            }}
+          >
+            <input
+              type="text"
+              placeholder="Property Title (e.g. 2-Bedroom Flat)"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
+            />
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
+            >
+              <option value="For Rent">For Rent</option>
+              <option value="For Sale">For Sale</option>
+              <option value="Shortlet">Shortlet</option>
+              <option value="Land">Land</option>
+              <option value="Commercial">Commercial</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Location (e.g. Choba, Port Harcourt)"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              required
+              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
+            />
+            <input
+              type="text"
+              placeholder="Price (e.g. ₦1,500,000 / yr)"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              required
+              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
+            />
+            <input
+              type="text"
+              placeholder="Landlord Name"
+              value={landlordName}
+              onChange={(e) => setLandlordName(e.target.value)}
+              required
+              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
+            />
+            <input
+              type="text"
+              placeholder="WhatsApp Number (e.g. 2348012345678)"
+              value={whatsapp}
+              onChange={(e) => setWhatsapp(e.target.value)}
+              style={{ padding: "12px", borderRadius: "6px", border: "1px solid #ccc" }}
+            />
+            <div style={{ display: "flex", gap: "12px" }}>
+              <button
+                type="submit"
+                className="primary-button"
+                style={{ border: "none", cursor: "pointer", flex: 1 }}
+              >
+                Publish Listing
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                style={{
+                  padding: "14px 24px",
+                  borderRadius: "6px",
+                  border: "1px solid #153c2a",
+                  background: "white",
+                  color: "#153c2a",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : properties.length === 0 ? (
+          <div>
+            <p style={{ color: "#666", marginBottom: "24px" }}>
+              No landlord listings have been published yet.
+            </p>
+            <button
+              className="primary-button"
+              style={{ border: "none", cursor: "pointer" }}
+              onClick={() => setShowForm(true)}
+            >
+              Post as Landlord
+            </button>
+          </div>
+        ) : (
+          <div className="property-grid">
+            {properties.map((p) => (
+              <div key={p.id} className="property-card">
+                <div className="property-image house-one">
+                  <span>{p.type}</span>
+                </div>
+                <div className="property-info">
+                  <h3>{p.title}</h3>
+                  <p>{p.location}</p>
+                  <strong>{p.price}</strong>
+                  <p style={{ marginTop: "10px", fontSize: "14px" }}>
+                    Landlord: {p.landlordName}
+                  </p>
+                  <a
+                    href={getWhatsAppLink(p)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="primary-button"
+                    style={{ marginTop: "12px" }}
+                  >
+                    Book Inspection
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
-  .contact h2 {
-    font-size: 26px;
-  }
+      <section id="about" className="about">
+        <h2>About Home Naija</h2>
+        <p>
+          Home Naija connects direct landlords and house seekers across Nigeria
+          for transparent rentals, sales, shortlets, land, and commercial
+          spaces—with direct WhatsApp inspection booking.
+        </p>
+      </section>
 
-  footer {
-    text-align: center;
-    justify-content: center;
-  }
+      <section id="contact" className="contact">
+        <h2>Ready to List Your Property?</h2>
+        <p>Reach serious house seekers directly without middlemen.</p>
+        <a href="#properties" onClick={() => setShowForm(true)}>
+          List as Landlord
+        </a>
+      </section>
+
+      <footer>
+        <span>© {new Date().getFullYear()} Home Naija</span>
+        <span>Direct Landlords &amp; House Seekers</span>
+      </footer>
+    </>
+  );
 }
