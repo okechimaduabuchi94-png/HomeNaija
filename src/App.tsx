@@ -1,8 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import "./App.css";
-
-type AccountRole = "seeker" | "agent";
-type ActiveView = "marketplace" | "seeker-dash" | "agent-dash" | "admin-dash";
+import { AdminDashboard, AppLogEntry, SupportMessage } from "./AdminDashboard";
+import { LiveChatWidget } from "./LiveChatWidget";
 type BoostTier = "None" | "Spotlight" | "Featured" | "VIP";
 
 interface UserAccount {
@@ -106,11 +103,33 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<ActiveView>("marketplace");
 
-  const [users, setUsers] = useState<UserAccount[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEYS.users) || "[]");
-    } catch {
-      return [];
+  const [appLogs, setAppLogs] = useState<AppLogEntry[]>([
+    {
+      id: "boot-1",
+      time: new Date().toLocaleTimeString(),
+      level: "info",
+      action: "APP_INIT",
+      details: "Home Naija application loaded.",
+    },
+  ]);
+  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>([]);
+
+  const addLog = (
+    action: string,
+    details: string,
+    level: "info" | "warn" | "error" = "info"
+  ) => {
+    setAppLogs((prev) => [
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        time: new Date().toLocaleTimeString(),
+        level,
+        action,
+        details,
+      },
+      ...prev,
+    ]);
+  };
     }
   });
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
@@ -1086,3 +1105,56 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
     </>
   );
 }
+{view === "admin" && adminUnlocked && (
+        <AdminDashboard
+          onClose={() => setView("marketplace")}
+          onLock={() => {
+            setAdminUnlocked(false);
+            setView("marketplace");
+            addLog("ADMIN_LOCKED", "Admin locked the dashboard.", "info");
+          }}
+          users={users}
+          listings={listings}
+          inspections={inspections}
+          messages={messages}
+          appLogs={appLogs}
+          supportMessages={supportMessages}
+          onReplySupport={(text) => {
+            setSupportMessages((prev) => [
+              ...prev,
+              {
+                id: `${Date.now()}`,
+                sender: "admin",
+                text,
+                time: new Date().toLocaleTimeString(),
+              },
+            ]);
+            addLog("SUPPORT_REPLY", `Admin replied: ${text}`, "info");
+          }}
+          onClearLogs={() => setAppLogs([])}
+        />
+      )}
+
+      <LiveChatWidget
+        messages={supportMessages}
+        onSendUserMessage={(text, autoReply) => {
+          const time = new Date().toLocaleTimeString();
+          setSupportMessages((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}-u`,
+              sender: "user",
+              userName: currentUser?.name || "Guest",
+              text,
+              time,
+            },
+            {
+              id: `${Date.now()}-b`,
+              sender: "bot",
+              text: autoReply,
+              time,
+            },
+          ]);
+          addLog("SUPPORT_MESSAGE", `User asked: ${text}`, "info");
+        }}
+      />
