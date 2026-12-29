@@ -100,8 +100,7 @@ const STORAGE_KEYS = {
   saved: "hn_saved_v2",
   inspections: "hn_inspections_v2",
   messages: "hn_messages_v2",
-  const [adminPin] = useState<string>(
-
+};
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<ActiveView>("marketplace");
@@ -179,8 +178,7 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [adminPinInput, setAdminPinInput] = useState("");
-  const [adminPin, setAdminPin] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.adminPin) || "NAIJA-ADMIN-2026"
+const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.adminPin) || "NAIJA-ADMIN-2026"
   );
   const [toast, setToast] = useState("");
 
