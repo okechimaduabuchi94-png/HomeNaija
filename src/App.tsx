@@ -222,7 +222,7 @@ export default function App() {
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [adminPinInput, setAdminPinInput] = useState("");
   const [adminPin] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.adminPin) || "NAIJA-ADMIN-2026"
+    () => localStorage.getItem(STORAGE_KEYS.adminPin) || "Maduabuchi2000?"
   );
   const [toast, setToast] = useState("");
 
