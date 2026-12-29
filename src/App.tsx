@@ -1,5 +1,11 @@
+import React, { useEffect, useMemo, useState } from "react";
+import "./App.css";
 import { AdminDashboard, AppLogEntry, SupportMessage } from "./AdminDashboard";
 import { LiveChatWidget } from "./LiveChatWidget";
+import { UserPortal, DirectMessage as PortalDirectMessage } from "./UserPortal";
+
+type AccountRole = "seeker" | "agent";
+type ActiveView = "marketplace" | "seeker-dash" | "agent-dash" | "admin-dash";
 type BoostTier = "None" | "Spotlight" | "Featured" | "VIP";
 
 interface UserAccount {
@@ -99,6 +105,7 @@ const STORAGE_KEYS = {
   messages: "hn_messages_v2",
   adminPin: "hn_admin_pin_v2",
 };
+
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<ActiveView>("marketplace");
@@ -113,6 +120,16 @@ export default function App() {
     },
   ]);
   const [supportMessages, setSupportMessages] = useState<SupportMessage[]>([]);
+  const [portalOpen, setPortalOpen] = useState(false);
+  const [directMessages, setDirectMessages] = useState<PortalDirectMessage[]>(
+    () => {
+      try {
+        return JSON.parse(localStorage.getItem("hn_direct_chats_v1") || "[]");
+      } catch {
+        return [];
+      }
+    }
+  );
 
   const addLog = (
     action: string,
@@ -130,6 +147,12 @@ export default function App() {
       ...prev,
     ]);
   };
+
+  const [users, setUsers] = useState<UserAccount[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.users) || "[]");
+    } catch {
+      return [];
     }
   });
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
@@ -198,7 +221,8 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [adminPinInput, setAdminPinInput] = useState("");
-const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.adminPin) || "NAIJA-ADMIN-2026"
+  const [adminPin] = useState<string>(
+    () => localStorage.getItem(STORAGE_KEYS.adminPin) || "NAIJA-ADMIN-2026"
   );
   const [toast, setToast] = useState("");
 
@@ -264,7 +288,8 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
     setRegEmail("");
     setRegWhatsapp("");
     setRegBio("");
-    setView(regRole === "agent" ? "agent-dash" : "seeker-dash");
+    setPortalOpen(true);
+    addLog("USER_SIGNED_IN", `${account.name} (${account.role}) signed in.`);
     notify(`Signed in as ${account.name} (${account.role}).`);
   }
 
@@ -324,6 +349,7 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
     setPrice("");
     setListingWhatsapp("");
     setSelectedBoost("None");
+    addLog("LISTING_CREATED", `${currentUser.name} submitted "${newItem.title}".`);
     notify("Listing submitted! Approve it in Admin Dashboard to go live.");
   }
 
@@ -356,6 +382,7 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
     setInspections((prev) => [booking, ...prev]);
     setActiveBookingProp(null);
     setBookDate("");
+    addLog("INSPECTION_BOOKED", `${currentUser.name} booked "${activeBookingProp.title}".`);
     notify("Inspection booking sent directly to the agent!");
   }
 
@@ -439,16 +466,6 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
     [listings, savedIds]
   );
 
-  const revenueEstimate = useMemo(() => {
-    const prices: Record<BoostTier, number> = {
-      None: 0,
-      Spotlight: 5000,
-      Featured: 12000,
-      VIP: 25000,
-    };
-    return listings.reduce((sum, l) => sum + prices[l.boostTier], 0);
-  }, [listings]);
-
   return (
     <>
       <nav className="navbar">
@@ -460,6 +477,7 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
             className="nav-btn"
             onClick={() => {
               setView("marketplace");
+              setPortalOpen(false);
               setMenuOpen(false);
             }}
           >
@@ -468,7 +486,12 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
           <button
             className="nav-btn"
             onClick={() => {
-              setView("seeker-dash");
+              if (currentUser) {
+                setPortalOpen(true);
+              } else {
+                setRegRole("seeker");
+                setView("seeker-dash");
+              }
               setMenuOpen(false);
             }}
           >
@@ -477,7 +500,12 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
           <button
             className="nav-btn"
             onClick={() => {
-              setView("agent-dash");
+              if (currentUser) {
+                setPortalOpen(true);
+              } else {
+                setRegRole("agent");
+                setView("agent-dash");
+              }
               setMenuOpen(false);
             }}
           >
@@ -486,6 +514,7 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
           <button
             className="nav-btn"
             onClick={() => {
+              setPortalOpen(false);
               setView("admin-dash");
               setMenuOpen(false);
             }}
@@ -497,8 +526,12 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
           className="list-button"
           style={{ border: "none", cursor: "pointer" }}
           onClick={() => {
-            setRegRole("agent");
-            setView("agent-dash");
+            if (currentUser) {
+              setPortalOpen(true);
+            } else {
+              setRegRole("agent");
+              setView("agent-dash");
+            }
           }}
         >
           {currentUser ? `${currentUser.name} (${currentUser.role})` : "Register / Login"}
@@ -906,108 +939,41 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
           </section>
         )}
 
-        {view === "admin-dash" && (
+        {view === "admin-dash" && !adminUnlocked && (
           <section className="hn-panel-wrap">
-            {!adminUnlocked ? (
-              <div className="hn-box" style={{ maxWidth: "460px", margin: "0 auto" }}>
-                <h3>Admin Dashboard Lock</h3>
-                <p className="hn-muted">
-                  Default PIN: <code>NAIJA-ADMIN-2026</code>
-                </p>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (adminPinInput.trim() === adminPin) {
-                      setAdminUnlocked(true);
-                      setAdminPinInput("");
-                    } else {
-                      notify("Incorrect admin PIN.");
-                    }
-                  }}
-                  className="hn-form"
+            <div className="hn-box" style={{ maxWidth: "460px", margin: "0 auto" }}>
+              <h3>Admin Dashboard Lock</h3>
+              <p className="hn-muted">
+                Default PIN: <code>NAIJA-ADMIN-2026</code>
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (adminPinInput.trim() === adminPin) {
+                    setAdminUnlocked(true);
+                    setAdminPinInput("");
+                    addLog("ADMIN_UNLOCKED", "Admin unlocked the console.");
+                  } else {
+                    notify("Incorrect admin PIN.");
+                  }
+                }}
+                className="hn-form"
+              >
+                <input
+                  type="password"
+                  placeholder="Enter Admin PIN"
+                  value={adminPinInput}
+                  onChange={(e) => setAdminPinInput(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="primary-button"
+                  style={{ border: "none", cursor: "pointer" }}
                 >
-                  <input
-                    type="password"
-                    placeholder="Enter Admin PIN"
-                    value={adminPinInput}
-                    onChange={(e) => setAdminPinInput(e.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    className="primary-button"
-                    style={{ border: "none", cursor: "pointer" }}
-                  >
-                    Unlock Admin
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <div className="hn-box">
-                <div className="hn-admin-head">
-                  <h3>Admin Dashboard</h3>
-                  <button
-                    className="hn-btn-ghost"
-                    onClick={() => setAdminUnlocked(false)}
-                  >
-                    Lock
-                  </button>
-                </div>
-                <div className="hn-stats">
-                  <div className="hn-stat">
-                    <span>Users</span>
-                    <strong>{users.length}</strong>
-                  </div>
-                  <div className="hn-stat">
-                    <span>Listings</span>
-                    <strong>{listings.length}</strong>
-                  </div>
-                  <div className="hn-stat">
-                    <span>Est. Boost Volume</span>
-                    <strong>₦{revenueEstimate.toLocaleString()}</strong>
-                  </div>
-                </div>
-                <h4 style={{ marginTop: "18px" }}>Approve &amp; Manage Listings</h4>
-                <div className="hn-stack">
-                  {listings.map((item) => (
-                    <div key={item.id} className="hn-row-item">
-                      <div>
-                        <strong>{item.title}</strong>
-                        <div className="hn-muted">
-                          {item.ownerName} · {item.location} ·{" "}
-                          {item.approved ? "LIVE" : "PENDING"}
-                        </div>
-                      </div>
-                      <div className="hn-card-row">
-                        <button
-                          className="hn-btn-ghost"
-                          onClick={() =>
-                            setListings((prev) =>
-                              prev.map((l) =>
-                                l.id === item.id
-                                  ? { ...l, approved: !l.approved }
-                                  : l
-                              )
-                            )
-                          }
-                        >
-                          {item.approved ? "Unpublish" : "Approve"}
-                        </button>
-                        <button
-                          className="hn-btn-danger"
-                          onClick={() =>
-                            setListings((prev) =>
-                              prev.filter((l) => l.id !== item.id)
-                            )
-                          }
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+                  Unlock Admin
+                </button>
+              </form>
+            </div>
           </section>
         )}
       </main>
@@ -1102,10 +1068,8 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
         <span>© {new Date().getFullYear()} Home Naija</span>
         <span>Agents · Seekers · Direct Messages · Inspections</span>
       </footer>
-    </>
-  );
-}
-{view === "admin" && adminUnlocked && (
+
+      {view === "admin-dash" && adminUnlocked && (
         <AdminDashboard
           onClose={() => setView("marketplace")}
           onLock={() => {
@@ -1135,6 +1099,38 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
         />
       )}
 
+      {currentUser && portalOpen && (
+        <UserPortal
+          currentUser={currentUser}
+          users={users}
+          listings={listings}
+          inspections={inspections}
+          directMessages={directMessages}
+          onSendDirectMessage={(toEmail, text) => {
+            const next: PortalDirectMessage[] = [
+              ...directMessages,
+              {
+                id: `${Date.now()}`,
+                fromEmail: currentUser.email,
+                toEmail,
+                text,
+                time: new Date().toLocaleTimeString(),
+              },
+            ];
+            setDirectMessages(next);
+            localStorage.setItem("hn_direct_chats_v1", JSON.stringify(next));
+          }}
+          onUpdateWhatsApp={(newNumber) => {
+            setCurrentUser({ ...currentUser, whatsapp: newNumber });
+          }}
+          onSignOut={() => {
+            setCurrentUser(null);
+            setPortalOpen(false);
+          }}
+          onClose={() => setPortalOpen(false)}
+        />
+      )}
+
       <LiveChatWidget
         messages={supportMessages}
         onSendUserMessage={(text, autoReply) => {
@@ -1158,3 +1154,6 @@ const [adminPin] = useState<string>(    () => localStorage.getItem(STORAGE_KEYS.
           addLog("SUPPORT_MESSAGE", `User asked: ${text}`, "info");
         }}
       />
+    </>
+  );
+}
