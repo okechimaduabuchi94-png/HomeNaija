@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { SupportMessage } from "./AdminDashboard";
-
+import type { SupportMessage } from "./AdminDashboard";
 interface LiveChatWidgetProps {
   messages: SupportMessage[];
   onSendUserMessage: (text: string, autoReply: string) => void;
