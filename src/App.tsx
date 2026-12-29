@@ -100,6 +100,7 @@ const STORAGE_KEYS = {
   saved: "hn_saved_v2",
   inspections: "hn_inspections_v2",
   messages: "hn_messages_v2",
+  adminPin: "hn_admin_pin_v2",
 };
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
