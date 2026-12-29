@@ -943,9 +943,6 @@ export default function App() {
           <section className="hn-panel-wrap">
             <div className="hn-box" style={{ maxWidth: "460px", margin: "0 auto" }}>
               <h3>Admin Dashboard Lock</h3>
-              <p className="hn-muted">
-                Default PIN: <code>NAIJA-ADMIN-2026</code>
-              </p>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
