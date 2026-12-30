@@ -5,6 +5,7 @@ import {
   LogOut,
   MessageSquare,
   PhoneCall,
+  PlusCircle,
   UserCircle2,
   X,
 } from "lucide-react";
@@ -16,6 +17,16 @@ export interface DirectMessage {
   toEmail: string;
   text: string;
   time: string;
+}
+
+export interface NewPortalListing {
+  title: string;
+  type: "For Rent" | "For Sale" | "Shortlet" | "Land" | "Commercial";
+  location: string;
+  price: string;
+  whatsapp: string;
+  boostTier: "None" | "Spotlight" | "Featured" | "VIP";
+  paymentRef?: string;
 }
 
 interface PortalUser {
@@ -61,9 +72,17 @@ interface UserPortalProps {
   directMessages: DirectMessage[];
   onSendDirectMessage: (toEmail: string, text: string) => void;
   onUpdateWhatsApp: (newNumber: string) => void;
+  onCreateListing: (listing: NewPortalListing) => void;
   onSignOut: () => void;
   onClose: () => void;
 }
+
+const BOOST_OPTIONS = [
+  { tier: "None" as const, label: "Standard (Free)", price: "₦0", note: "Normal marketplace order" },
+  { tier: "Spotlight" as const, label: "Spotlight Boost (7 days)", price: "₦5,000", note: "Pinned above standard listings" },
+  { tier: "Featured" as const, label: "Featured Boost (14 days)", price: "₦12,000", note: "Priority badge + top placement" },
+  { tier: "VIP" as const, label: "VIP Homepage Boost (30 days)", price: "₦25,000", note: "Maximum visibility + VIP tag" },
+];
 
 export const UserPortal: React.FC<UserPortalProps> = ({
   currentUser,
@@ -73,14 +92,25 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   directMessages,
   onSendDirectMessage,
   onUpdateWhatsApp,
+  onCreateListing,
   onSignOut,
   onClose,
 }) => {
-  const [tab, setTab] = useState<"overview" | "messages" | "listings" | "profile">(
-    "overview"
-  );
+  const [tab, setTab] = useState<
+    "overview" | "post" | "messages" | "listings" | "profile"
+  >("overview");
   const [whatsappInput, setWhatsappInput] = useState(currentUser.whatsapp || "");
   const [savedNotice, setSavedNotice] = useState("");
+
+  // Post Property form state
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState<NewPortalListing["type"]>("For Rent");
+  const [location, setLocation] = useState("");
+  const [price, setPrice] = useState("");
+  const [listingWhatsapp, setListingWhatsapp] = useState(currentUser.whatsapp || "");
+  const [boostTier, setBoostTier] = useState<NewPortalListing["boostTier"]>("None");
+  const [paymentRef, setPaymentRef] = useState("");
+  const [postNotice, setPostNotice] = useState("");
 
   const contacts = useMemo(
     () => users.filter((u) => u.email !== currentUser.email),
@@ -136,6 +166,35 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     setDraft("");
   };
 
+  const handlePostListing = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !location.trim() || !price.trim()) return;
+    if (boostTier !== "None" && !paymentRef.trim()) {
+      setPostNotice("Please enter your bank transfer reference for the boost plan.");
+      return;
+    }
+
+    onCreateListing({
+      title: title.trim(),
+      type,
+      location: location.trim(),
+      price: price.trim(),
+      whatsapp: (listingWhatsapp || currentUser.whatsapp).replace(/\D/g, ""),
+      boostTier,
+      paymentRef: paymentRef.trim() || undefined,
+    });
+
+    setTitle("");
+    setLocation("");
+    setPrice("");
+    setBoostTier("None");
+    setPaymentRef("");
+    setPostNotice("Property submitted! It is now pending admin approval.");
+    setTimeout(() => setPostNotice(""), 3500);
+  };
+
+  const selectedBoostPlan = BOOST_OPTIONS.find((b) => b.tier === boostTier);
+
   return (
     <div className="hn-portal-backdrop" onClick={onClose}>
       <div className="hn-portal-shell" onClick={(e) => e.stopPropagation()}>
@@ -178,6 +237,15 @@ export const UserPortal: React.FC<UserPortalProps> = ({
           >
             <CalendarCheck size={16} /> Overview
           </button>
+          {currentUser.role === "agent" && (
+            <button
+              type="button"
+              className={`hn-portal-tab ${tab === "post" ? "active" : ""}`}
+              onClick={() => setTab("post")}
+            >
+              <PlusCircle size={16} /> Post Property
+            </button>
+          )}
           <button
             type="button"
             className={`hn-portal-tab ${tab === "messages" ? "active" : ""}`}
@@ -247,6 +315,130 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                 )}
               </div>
             </>
+          )}
+
+          {tab === "post" && currentUser.role === "agent" && (
+            <div className="hn-portal-card">
+              <h3 style={{ marginTop: 0 }}>Post a New Property</h3>
+              <form
+                onSubmit={handlePostListing}
+                style={{ display: "grid", gap: 12, maxWidth: 640 }}
+              >
+                <input
+                  type="text"
+                  placeholder="Property Title (e.g. 2 Bedroom Flat in Choba) *"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <select
+                    value={type}
+                    onChange={(e) => setType(e.target.value as NewPortalListing["type"])}
+                    style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                  >
+                    <option value="For Rent">For Rent</option>
+                    <option value="For Sale">For Sale</option>
+                    <option value="Shortlet">Shortlet</option>
+                    <option value="Land">Land</option>
+                    <option value="Commercial">Commercial</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Price (e.g. ₦1,500,000 / yr) *"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    required
+                    style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Location (e.g. Port Harcourt, Rivers State) *"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  required
+                  style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                />
+                <input
+                  type="text"
+                  placeholder="WhatsApp Number (e.g. 2348012345678)"
+                  value={listingWhatsapp}
+                  onChange={(e) => setListingWhatsapp(e.target.value)}
+                  style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                />
+
+                <div style={{ marginTop: 6 }}>
+                  <label style={{ fontSize: 13, fontWeight: 700, color: "#0d3b2e" }}>
+                    Optional Boost Plan (Get More Inquiries)
+                  </label>
+                  <select
+                    value={boostTier}
+                    onChange={(e) => setBoostTier(e.target.value as NewPortalListing["boostTier"])}
+                    style={{
+                      width: "100%",
+                      marginTop: 6,
+                      padding: "11px 14px",
+                      borderRadius: 10,
+                      border: "1px solid #cddbd3",
+                    }}
+                  >
+                    {BOOST_OPTIONS.map((opt) => (
+                      <option key={opt.tier} value={opt.tier}>
+                        {opt.label} — {opt.price} ({opt.note})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {boostTier !== "None" && (
+                  <div
+                    style={{
+                      background: "#fef9e7",
+                      border: "1px solid #f0d77a",
+                      borderRadius: 12,
+                      padding: 14,
+                      fontSize: 13,
+                    }}
+                  >
+                    <strong>Boost Payment: {selectedBoostPlan?.price}</strong>
+                    <div style={{ marginTop: 4, color: "#4b5563" }}>
+                      Transfer to the Home Naija Admin account, then enter your transfer
+                      reference below so Admin can approve your boost:
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Transfer Reference / Sender Name *"
+                      value={paymentRef}
+                      onChange={(e) => setPaymentRef(e.target.value)}
+                      required
+                      style={{
+                        width: "100%",
+                        marginTop: 10,
+                        padding: "10px 12px",
+                        borderRadius: 8,
+                        border: "1px solid #d4af37",
+                      }}
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="hn-portal-btn hn-portal-btn-primary"
+                  style={{ width: "fit-content", padding: "11px 20px" }}
+                >
+                  <PlusCircle size={16} /> Submit Property Listing
+                </button>
+
+                {postNotice && (
+                  <p style={{ margin: 0, color: "#0d3b2e", fontWeight: 600 }}>
+                    {postNotice}
+                  </p>
+                )}
+              </form>
+            </div>
           )}
 
           {tab === "messages" && (
@@ -360,7 +552,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                       <div>
                         <strong>{l.title}</strong>
                         <div style={{ fontSize: 13, color: "#5d7369" }}>
-                          {l.location} · {l.type} · {l.price}
+                          {l.location} · {l.type} · {l.price} · Boost: {l.boostTier}
                         </div>
                       </div>
                       <span className="hn-role-pill">
