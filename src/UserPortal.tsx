@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Building2,
   CalendarCheck,
+  ClipboardList,
   LogOut,
   MessageSquare,
   PhoneCall,
   PlusCircle,
+  Search,
   UserCircle2,
   Video,
   X,
@@ -20,6 +22,19 @@ export interface DirectMessage {
   time: string;
 }
 
+export interface SeekerRequest {
+  id: string;
+  seekerId: string;
+  seekerName: string;
+  seekerEmail: string;
+  seekerWhatsapp: string;
+  propertyType: "For Rent" | "For Sale" | "Shortlet" | "Land" | "Commercial";
+  preferredLocation: string;
+  budget: string;
+  details: string;
+  createdAt: number;
+}
+
 export interface NewPortalListing {
   title: string;
   type: "For Rent" | "For Sale" | "Shortlet" | "Land" | "Commercial";
@@ -30,6 +45,16 @@ export interface NewPortalListing {
   paymentRef?: string;
   images: string[];
   videoUrl?: string;
+}
+
+export interface PaymentSettings {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  instructions: string;
+  spotlightPrice: number;
+  featuredPrice: number;
+  vipPrice: number;
 }
 
 interface PortalUser {
@@ -75,19 +100,15 @@ interface UserPortalProps {
   listings: PortalListing[];
   inspections: PortalInspection[];
   directMessages: DirectMessage[];
+  seekerRequests: SeekerRequest[];
+  paymentSettings: PaymentSettings;
   onSendDirectMessage: (toEmail: string, text: string) => void;
   onUpdateWhatsApp: (newNumber: string) => void;
   onCreateListing: (listing: NewPortalListing) => void;
+  onCreateSeekerRequest: (req: Omit<SeekerRequest, "id" | "seekerId" | "seekerName" | "seekerEmail" | "createdAt">) => void;
   onSignOut: () => void;
   onClose: () => void;
 }
-
-const BOOST_OPTIONS = [
-  { tier: "None" as const, label: "Standard (Free)", price: "₦0", note: "Normal marketplace order" },
-  { tier: "Spotlight" as const, label: "Spotlight Boost (7 days)", price: "₦5,000", note: "Pinned above standard listings" },
-  { tier: "Featured" as const, label: "Featured Boost (14 days)", price: "₦12,000", note: "Priority badge + top placement" },
-  { tier: "VIP" as const, label: "VIP Homepage Boost (30 days)", price: "₦25,000", note: "Maximum visibility + VIP tag" },
-];
 
 export const UserPortal: React.FC<UserPortalProps> = ({
   currentUser,
@@ -95,19 +116,49 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   listings,
   inspections,
   directMessages,
+  seekerRequests,
+  paymentSettings,
   onSendDirectMessage,
   onUpdateWhatsApp,
   onCreateListing,
+  onCreateSeekerRequest,
   onSignOut,
   onClose,
 }) => {
+  const isAgent = currentUser.role === "agent";
+
+  const boostOptions = useMemo(
+    () => [
+      { tier: "None" as const, label: "Standard (Free)", price: "₦0", note: "Normal marketplace order" },
+      {
+        tier: "Spotlight" as const,
+        label: "Spotlight Boost (7 days)",
+        price: `₦${paymentSettings.spotlightPrice.toLocaleString()}`,
+        note: "Pinned above standard listings",
+      },
+      {
+        tier: "Featured" as const,
+        label: "Featured Boost (14 days)",
+        price: `₦${paymentSettings.featuredPrice.toLocaleString()}`,
+        note: "Priority badge + top placement",
+      },
+      {
+        tier: "VIP" as const,
+        label: "VIP Homepage Boost (30 days)",
+        price: `₦${paymentSettings.vipPrice.toLocaleString()}`,
+        note: "Maximum visibility + VIP tag",
+      },
+    ],
+    [paymentSettings]
+  );
+
   const [tab, setTab] = useState<
-    "overview" | "post" | "messages" | "listings" | "profile"
+    "overview" | "post" | "requests" | "messages" | "listings" | "profile"
   >("overview");
   const [whatsappInput, setWhatsappInput] = useState(currentUser.whatsapp || "");
   const [savedNotice, setSavedNotice] = useState("");
 
-  // Post Property form state
+  // Post Property form state (Agents only)
   const [title, setTitle] = useState("");
   const [type, setType] = useState<NewPortalListing["type"]>("For Rent");
   const [location, setLocation] = useState("");
@@ -119,15 +170,30 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   const [images, setImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState("");
 
+  // Seeker Request form state (Seekers only)
+  const [reqType, setReqType] = useState<SeekerRequest["propertyType"]>("For Rent");
+  const [reqLocation, setReqLocation] = useState("");
+  const [reqBudget, setReqBudget] = useState("");
+  const [reqDetails, setReqDetails] = useState("");
+  const [reqWhatsapp, setReqWhatsapp] = useState(currentUser.whatsapp || "");
+  const [reqNotice, setReqNotice] = useState("");
+
   useEffect(() => {
     setWhatsappInput(currentUser.whatsapp || "");
     setListingWhatsapp(currentUser.whatsapp || "");
+    setReqWhatsapp(currentUser.whatsapp || "");
   }, [currentUser.whatsapp]);
 
-  const contacts = useMemo(
-    () => users.filter((u) => u.email !== currentUser.email),
-    [users, currentUser.email]
-  );
+  useEffect(() => {
+    if (!isAgent && (tab === "post" || tab === "listings")) {
+      setTab("overview");
+    }
+  }, [isAgent, tab]);
+
+  const contacts = useMemo(() => {
+    const others = users.filter((u) => u.email !== currentUser.email);
+    return isAgent ? others : others.filter((u) => u.role === "agent");
+  }, [users, currentUser.email, isAgent]);
 
   const [selectedContactEmail, setSelectedContactEmail] = useState<string>(
     contacts[0]?.email || ""
@@ -142,16 +208,24 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   const [draft, setDraft] = useState("");
 
   const myListings = useMemo(
-    () => listings.filter((l) => l.ownerId === currentUser.id),
-    [listings, currentUser.id]
+    () => (isAgent ? listings.filter((l) => l.ownerId === currentUser.id) : []),
+    [listings, currentUser.id, isAgent]
+  );
+
+  const myRequests = useMemo(
+    () =>
+      isAgent
+        ? seekerRequests
+        : seekerRequests.filter((r) => r.seekerId === currentUser.id),
+    [seekerRequests, currentUser.id, isAgent]
   );
 
   const myInspections = useMemo(
     () =>
-      inspections.filter(
-        (i) => i.seekerId === currentUser.id || i.agentId === currentUser.id
+      inspections.filter((i) =>
+        isAgent ? i.agentId === currentUser.id : i.seekerId === currentUser.id
       ),
-    [inspections, currentUser.id]
+    [inspections, currentUser.id, isAgent]
   );
 
   const activeThread = useMemo(
@@ -212,6 +286,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     onUpdateWhatsApp(cleaned);
     setWhatsappInput(cleaned);
     setListingWhatsapp(cleaned);
+    setReqWhatsapp(cleaned);
     setSavedNotice("WhatsApp number updated.");
     setTimeout(() => setSavedNotice(""), 2500);
   };
@@ -225,6 +300,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
 
   const handlePostListing = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAgent) return;
     if (!title.trim() || !location.trim() || !price.trim()) return;
     if (boostTier !== "None" && !paymentRef.trim()) {
       setPostNotice("Please enter your bank transfer reference for the boost plan.");
@@ -255,7 +331,26 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     setTimeout(() => setPostNotice(""), 3500);
   };
 
-  const selectedBoostPlan = BOOST_OPTIONS.find((b) => b.tier === boostTier);
+  const handlePostRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reqLocation.trim() || !reqBudget.trim() || !reqDetails.trim()) return;
+
+    onCreateSeekerRequest({
+      seekerWhatsapp: (reqWhatsapp || currentUser.whatsapp).replace(/\D/g, ""),
+      propertyType: reqType,
+      preferredLocation: reqLocation.trim(),
+      budget: reqBudget.trim(),
+      details: reqDetails.trim(),
+    });
+
+    setReqLocation("");
+    setReqBudget("");
+    setReqDetails("");
+    setReqNotice("Your request is live! Verified agents can now contact you directly.");
+    setTimeout(() => setReqNotice(""), 3500);
+  };
+
+  const selectedBoostPlan = boostOptions.find((b) => b.tier === boostTier);
 
   return (
     <div className="hn-portal-backdrop" onClick={onClose}>
@@ -299,7 +394,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
           >
             <CalendarCheck size={16} /> Overview
           </button>
-          {currentUser.role === "agent" && (
+          {isAgent && (
             <button
               type="button"
               className={`hn-portal-tab ${tab === "post" ? "active" : ""}`}
@@ -310,18 +405,29 @@ export const UserPortal: React.FC<UserPortalProps> = ({
           )}
           <button
             type="button"
-            className={`hn-portal-tab ${tab === "messages" ? "active" : ""}`}
-            onClick={() => setTab("messages")}
+            className={`hn-portal-tab ${tab === "requests" ? "active" : ""}`}
+            onClick={() => setTab("requests")}
           >
-            <MessageSquare size={16} /> Direct Messages ({directMessages.length})
+            <ClipboardList size={16} />{" "}
+            {isAgent ? `Seeker Requests (${seekerRequests.length})` : `Post Request (${myRequests.length})`}
           </button>
           <button
             type="button"
-            className={`hn-portal-tab ${tab === "listings" ? "active" : ""}`}
-            onClick={() => setTab("listings")}
+            className={`hn-portal-tab ${tab === "messages" ? "active" : ""}`}
+            onClick={() => setTab("messages")}
           >
-            <Building2 size={16} /> My Listings ({myListings.length})
+            <MessageSquare size={16} /> {isAgent ? "Direct Messages" : "Message Agents"} (
+            {directMessages.length})
           </button>
+          {isAgent && (
+            <button
+              type="button"
+              className={`hn-portal-tab ${tab === "listings" ? "active" : ""}`}
+              onClick={() => setTab("listings")}
+            >
+              <Building2 size={16} /> My Listings ({myListings.length})
+            </button>
+          )}
           <button
             type="button"
             className={`hn-portal-tab ${tab === "profile" ? "active" : ""}`}
@@ -341,12 +447,19 @@ export const UserPortal: React.FC<UserPortalProps> = ({
           {tab === "overview" && (
             <>
               <div className="hn-portal-stats">
+                {isAgent ? (
+                  <div className="hn-portal-stat">
+                    <span>My Listings</span>
+                    <strong>{myListings.length}</strong>
+                  </div>
+                ) : (
+                  <div className="hn-portal-stat">
+                    <span>My Requests</span>
+                    <strong>{myRequests.length}</strong>
+                  </div>
+                )}
                 <div className="hn-portal-stat">
-                  <span>My Listings</span>
-                  <strong>{myListings.length}</strong>
-                </div>
-                <div className="hn-portal-stat">
-                  <span>Inspections</span>
+                  <span>{isAgent ? "Inspection Requests" : "My Inspections"}</span>
                   <strong>{myInspections.length}</strong>
                 </div>
                 <div className="hn-portal-stat">
@@ -354,6 +467,42 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                   <strong>{directMessages.length}</strong>
                 </div>
               </div>
+
+              {!isAgent && (
+                <div
+                  className="hn-portal-card"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <h3 style={{ margin: "0 0 4px" }}>Looking for a Home?</h3>
+                    <p style={{ margin: 0, fontSize: 13, color: "#5d7369" }}>
+                      Search listings, post a request of what you need, book inspections, and message agents directly.
+                    </p>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="hn-portal-btn hn-portal-btn-gold"
+                      onClick={() => setTab("requests")}
+                    >
+                      <ClipboardList size={15} /> Post a Request
+                    </button>
+                    <button
+                      type="button"
+                      className="hn-portal-btn hn-portal-btn-primary"
+                      onClick={onClose}
+                    >
+                      <Search size={15} /> Browse Marketplace
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="hn-portal-card">
                 <h3 style={{ marginTop: 0 }}>Recent Inspection Bookings</h3>
@@ -385,7 +534,167 @@ export const UserPortal: React.FC<UserPortalProps> = ({
             </>
           )}
 
-          {tab === "post" && currentUser.role === "agent" && (
+          {tab === "requests" && (
+            <div style={{ display: "grid", gap: 14 }}>
+              {!isAgent && (
+                <div className="hn-portal-card">
+                  <h3 style={{ marginTop: 0 }}>Post a Request of What You Need</h3>
+                  <p style={{ fontSize: 13, color: "#5d7369", marginTop: 0 }}>
+                    Tell verified agents your preferred area, budget, and property type so they can reach out to you.
+                  </p>
+                  <form
+                    onSubmit={handlePostRequest}
+                    style={{ display: "grid", gap: 12, maxWidth: 640 }}
+                  >
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                      <select
+                        value={reqType}
+                        onChange={(e) =>
+                          setReqType(e.target.value as SeekerRequest["propertyType"])
+                        }
+                        style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                      >
+                        <option value="For Rent">For Rent</option>
+                        <option value="For Sale">For Sale</option>
+                        <option value="Shortlet">Shortlet</option>
+                        <option value="Land">Land</option>
+                        <option value="Commercial">Commercial</option>
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Budget (e.g. ₦1,200,000 / yr) *"
+                        value={reqBudget}
+                        onChange={(e) => setReqBudget(e.target.value)}
+                        required
+                        style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Preferred Location (e.g. Choba, GRA Phase 2, Lekki) *"
+                      value={reqLocation}
+                      onChange={(e) => setReqLocation(e.target.value)}
+                      required
+                      style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                    />
+                    <input
+                      type="text"
+                      placeholder="WhatsApp Number (e.g. 2348012345678)"
+                      value={reqWhatsapp}
+                      onChange={(e) => setReqWhatsapp(e.target.value)}
+                      style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                    />
+                    <textarea
+                      rows={3}
+                      placeholder="Describe what you need (e.g. 2 bedroom flat, steady power, gated estate, move-in next month) *"
+                      value={reqDetails}
+                      onChange={(e) => setReqDetails(e.target.value)}
+                      required
+                      style={{
+                        padding: "11px 14px",
+                        borderRadius: 10,
+                        border: "1px solid #cddbd3",
+                        fontFamily: "inherit",
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      className="hn-portal-btn hn-portal-btn-primary"
+                      style={{ width: "fit-content", padding: "11px 20px" }}
+                    >
+                      <ClipboardList size={16} /> Submit Request
+                    </button>
+                    {reqNotice && (
+                      <p style={{ margin: 0, color: "#0d3b2e", fontWeight: 600 }}>
+                        {reqNotice}
+                      </p>
+                    )}
+                  </form>
+                </div>
+              )}
+
+              <div className="hn-portal-card">
+                <h3 style={{ marginTop: 0 }}>
+                  {isAgent ? "Live Seeker Property Requests" : "My Posted Requests"} (
+                  {myRequests.length})
+                </h3>
+                {myRequests.length === 0 ? (
+                  <p style={{ margin: 0, color: "#5d7369" }}>
+                    {isAgent
+                      ? "No seeker requests posted yet."
+                      : "You haven't posted any property request yet."}
+                  </p>
+                ) : (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    {myRequests.map((r) => (
+                      <div
+                        key={r.id}
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: "1px solid #e2ebe5",
+                          background: "#f9fbfa",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: 12,
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                            <span className="hn-role-pill">{r.propertyType}</span>
+                            <strong>{r.preferredLocation}</strong>
+                            <span style={{ color: "#0d3b2e", fontWeight: 700 }}>
+                              {r.budget}
+                            </span>
+                          </div>
+                          <p style={{ margin: "6px 0 4px", fontSize: 13, color: "#374151" }}>
+                            {r.details}
+                          </p>
+                          <div style={{ fontSize: 12, color: "#5d7369" }}>
+                            Requested by {r.seekerName}
+                          </div>
+                        </div>
+                        {isAgent && (
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              className="hn-portal-btn hn-portal-btn-primary"
+                              onClick={() => {
+                                setSelectedContactEmail(r.seekerEmail);
+                                setTab("messages");
+                              }}
+                            >
+                              Message
+                            </button>
+                            {r.seekerWhatsapp && (
+                              <a
+                                href={`https://wa.me/${r.seekerWhatsapp.replace(
+                                  /\D/g,
+                                  ""
+                                )}?text=${encodeURIComponent(
+                                  `Hello ${r.seekerName}, I saw your ${r.propertyType} request in ${r.preferredLocation} (${r.budget}) on Home Naija.`
+                                )}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="hn-portal-btn hn-portal-btn-gold"
+                                style={{ textDecoration: "none" }}
+                              >
+                                WhatsApp
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === "post" && isAgent && (
             <div className="hn-portal-card">
               <h3 style={{ marginTop: 0 }}>Post a New Property</h3>
               <form
@@ -423,7 +732,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                 </div>
                 <input
                   type="text"
-                  placeholder="e.g. GRA Phase 2, Port Harcourt, Rivers State *"
+                  placeholder="Full Address / Location (shows live on Google Map) *"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   required
@@ -583,7 +892,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                       border: "1px solid #cddbd3",
                     }}
                   >
-                    {BOOST_OPTIONS.map((opt) => (
+                    {boostOptions.map((opt) => (
                       <option key={opt.tier} value={opt.tier}>
                         {opt.label} — {opt.price} ({opt.note})
                       </option>
@@ -602,9 +911,15 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                     }}
                   >
                     <strong>Boost Payment: {selectedBoostPlan?.price}</strong>
-                    <div style={{ marginTop: 4, color: "#4b5563" }}>
-                      Transfer to the Home Naija Admin account, then enter your transfer
-                      reference below so Admin can approve your boost:
+                    <div style={{ marginTop: 6, color: "#1f2937", lineHeight: 1.5 }}>
+                      <div><strong>Bank:</strong> {paymentSettings.bankName || "Set in Admin"}</div>
+                      <div><strong>Account Name:</strong> {paymentSettings.accountName || "Set in Admin"}</div>
+                      <div><strong>Account Number:</strong> {paymentSettings.accountNumber || "Set in Admin"}</div>
+                      {paymentSettings.instructions && (
+                        <div style={{ marginTop: 4, color: "#4b5563" }}>
+                          {paymentSettings.instructions}
+                        </div>
+                      )}
                     </div>
                     <input
                       type="text"
@@ -650,11 +965,13 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                     padding: "6px 10px",
                   }}
                 >
-                  CONTACTS ({contacts.length})
+                  {isAgent ? "CONTACTS" : "AGENTS"} ({contacts.length})
                 </div>
                 {contacts.length === 0 ? (
                   <p style={{ padding: 12, fontSize: 13, color: "#5d7369" }}>
-                    No other registered users yet.
+                    {isAgent
+                      ? "No other registered users yet."
+                      : "No registered agents yet."}
                   </p>
                 ) : (
                   contacts.map((c) => (
@@ -728,7 +1045,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
             </div>
           )}
 
-          {tab === "listings" && (
+          {tab === "listings" && isAgent && (
             <div>
               {myListings.length === 0 ? (
                 <div className="hn-portal-card">
