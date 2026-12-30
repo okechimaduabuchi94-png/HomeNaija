@@ -27,6 +27,7 @@ export interface NewPortalListing {
   whatsapp: string;
   boostTier: "None" | "Spotlight" | "Featured" | "VIP";
   paymentRef?: string;
+  images: string[];
 }
 
 interface PortalUser {
@@ -49,6 +50,7 @@ interface PortalListing {
   whatsapp: string;
   boostTier: string;
   approved: boolean;
+  images?: string[];
 }
 
 interface PortalInspection {
@@ -111,6 +113,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   const [boostTier, setBoostTier] = useState<NewPortalListing["boostTier"]>("None");
   const [paymentRef, setPaymentRef] = useState("");
   const [postNotice, setPostNotice] = useState("");
+  const [images, setImages] = useState<string[]>([]);
 
   useEffect(() => {
     setWhatsappInput(currentUser.whatsapp || "");
@@ -165,6 +168,26 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     .slice(0, 2)
     .toUpperCase();
 
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const remaining = 4 - images.length;
+    if (remaining <= 0) {
+      setPostNotice("Maximum of 4 photos per listing.");
+      return;
+    }
+    files.slice(0, remaining).forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setImages((prev) => [...prev, reader.result as string].slice(0, 4));
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    e.target.value = "";
+  };
+
   const handleSavePhone = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = whatsappInput.replace(/\D/g, "");
@@ -198,6 +221,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
       whatsapp: (listingWhatsapp || currentUser.whatsapp).replace(/\D/g, ""),
       boostTier,
       paymentRef: paymentRef.trim() || undefined,
+      images,
     });
 
     setTitle("");
@@ -205,6 +229,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     setPrice("");
     setBoostTier("None");
     setPaymentRef("");
+    setImages([]);
     setPostNotice("Property submitted! It is now pending admin approval.");
     setTab("listings");
     setTimeout(() => setPostNotice(""), 3500);
@@ -392,6 +417,64 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                   style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
                 />
 
+                <div>
+                  <label style={{ fontSize: 13, fontWeight: 700, color: "#0d3b2e" }}>
+                    Property Photos (Up to 4)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleImageUpload}
+                    style={{
+                      width: "100%",
+                      marginTop: 6,
+                      padding: "9px 12px",
+                      borderRadius: 10,
+                      border: "1px dashed #9fb8aa",
+                      background: "#f4f8f5",
+                    }}
+                  />
+                  {images.length > 0 && (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                      {images.map((src, idx) => (
+                        <div key={idx} style={{ position: "relative", width: 84, height: 64 }}>
+                          <img
+                            src={src}
+                            alt={`preview-${idx}`}
+                            style={{
+                              width: "100%",
+                              height: "100%",
+                              objectFit: "cover",
+                              borderRadius: 8,
+                              border: "1px solid #cddbd3",
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                            style={{
+                              position: "absolute",
+                              top: -6,
+                              right: -6,
+                              width: 20,
+                              height: 20,
+                              borderRadius: "50%",
+                              border: "none",
+                              background: "#991b1b",
+                              color: "#fff",
+                              fontSize: 12,
+                              cursor: "pointer",
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div style={{ marginTop: 6 }}>
                   <label style={{ fontSize: 13, fontWeight: 700, color: "#0d3b2e" }}>
                     Optional Boost Plan (Get More Inquiries)
@@ -569,12 +652,28 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                         justifyContent: "space-between",
                         gap: 12,
                         flexWrap: "wrap",
+                        alignItems: "center",
                       }}
                     >
-                      <div>
-                        <strong>{l.title}</strong>
-                        <div style={{ fontSize: 13, color: "#5d7369" }}>
-                          {l.location} · {l.type} · {l.price} · Boost: {l.boostTier}
+                      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                        {l.images && l.images[0] && (
+                          <img
+                            src={l.images[0]}
+                            alt={l.title}
+                            style={{
+                              width: 56,
+                              height: 44,
+                              objectFit: "cover",
+                              borderRadius: 8,
+                              border: "1px solid #cddbd3",
+                            }}
+                          />
+                        )}
+                        <div>
+                          <strong>{l.title}</strong>
+                          <div style={{ fontSize: 13, color: "#5d7369" }}>
+                            {l.location} · {l.type} · {l.price} · Boost: {l.boostTier}
+                          </div>
                         </div>
                       </div>
                       <span className="hn-role-pill">
