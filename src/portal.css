@@ -1,290 +1,608 @@
-.hn-portal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(11, 27, 20, 0.72);
-  backdrop-filter: blur(6px);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
+import React, { useMemo, useState } from "react";
+import {
+  Building2,
+  CalendarCheck,
+  LogOut,
+  MessageSquare,
+  PhoneCall,
+  PlusCircle,
+  UserCircle2,
+  X,
+} from "lucide-react";
+import "./portal.css";
+
+export interface DirectMessage {
+  id: string;
+  fromEmail: string;
+  toEmail: string;
+  text: string;
+  time: string;
 }
 
-.hn-portal-shell {
-  width: 100%;
-  max-width: 1120px;
-  height: 90vh;
-  max-height: 860px;
-  background: #f7faf8;
-  border-radius: 20px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
-  border: 1px solid #dce7e0;
+export interface NewPortalListing {
+  title: string;
+  type: "For Rent" | "For Sale" | "Shortlet" | "Land" | "Commercial";
+  location: string;
+  price: string;
+  whatsapp: string;
+  boostTier: "None" | "Spotlight" | "Featured" | "VIP";
+  paymentRef?: string;
 }
 
-.hn-portal-header {
-  background: #0d3b2e;
-  color: #ffffff;
-  padding: 18px 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+interface PortalUser {
+  id: string;
+  name: string;
+  email: string;
+  whatsapp: string;
+  role: "seeker" | "agent";
+  agencyOrBio: string;
 }
 
-.hn-portal-identity {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+interface PortalListing {
+  id: string;
+  title: string;
+  type: string;
+  location: string;
+  price: string;
+  ownerId: string;
+  ownerName: string;
+  whatsapp: string;
+  boostTier: string;
+  approved: boolean;
 }
 
-.hn-portal-avatar {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: #d4af37;
-  color: #0d3b2e;
-  font-weight: 800;
-  font-size: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+interface PortalInspection {
+  id: string;
+  propertyId: string;
+  propertyTitle: string;
+  seekerId: string;
+  seekerName: string;
+  seekerWhatsapp: string;
+  agentId: string;
+  preferredDate: string;
+  preferredTime: string;
+  status: string;
 }
 
-.hn-portal-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #ffffff;
+interface UserPortalProps {
+  currentUser: PortalUser;
+  users: PortalUser[];
+  listings: PortalListing[];
+  inspections: PortalInspection[];
+  directMessages: DirectMessage[];
+  onSendDirectMessage: (toEmail: string, text: string) => void;
+  onUpdateWhatsApp: (newNumber: string) => void;
+  onCreateListing: (listing: NewPortalListing) => void;
+  onSignOut: () => void;
+  onClose: () => void;
 }
 
-.hn-portal-sub {
-  font-size: 13px;
-  color: #c8dfd6;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 3px;
-}
+const BOOST_OPTIONS = [
+  { tier: "None" as const, label: "Standard (Free)", price: "₦0", note: "Normal marketplace order" },
+  { tier: "Spotlight" as const, label: "Spotlight Boost (7 days)", price: "₦5,000", note: "Pinned above standard listings" },
+  { tier: "Featured" as const, label: "Featured Boost (14 days)", price: "₦12,000", note: "Priority badge + top placement" },
+  { tier: "VIP" as const, label: "VIP Homepage Boost (30 days)", price: "₦25,000", note: "Maximum visibility + VIP tag" },
+];
 
-.hn-role-pill {
-  background: rgba(212, 175, 55, 0.2);
-  color: #f5d77f;
-  border: 1px solid rgba(212, 175, 55, 0.45);
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
+export const UserPortal: React.FC<UserPortalProps> = ({
+  currentUser,
+  users,
+  listings,
+  inspections,
+  directMessages,
+  onSendDirectMessage,
+  onUpdateWhatsApp,
+  onCreateListing,
+  onSignOut,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<
+    "overview" | "post" | "messages" | "listings" | "profile"
+  >("overview");
+  const [whatsappInput, setWhatsappInput] = useState(currentUser.whatsapp || "");
+  const [savedNotice, setSavedNotice] = useState("");
 
-.hn-portal-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+  // Post Property form state
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState<NewPortalListing["type"]>("For Rent");
+  const [location, setLocation] = useState("");
+  const [price, setPrice] = useState("");
+  const [listingWhatsapp, setListingWhatsapp] = useState(currentUser.whatsapp || "");
+  const [boostTier, setBoostTier] = useState<NewPortalListing["boostTier"]>("None");
+  const [paymentRef, setPaymentRef] = useState("");
+  const [postNotice, setPostNotice] = useState("");
 
-.hn-portal-btn {
-  border: none;
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
+  const contacts = useMemo(
+    () => users.filter((u) => u.email !== currentUser.email),
+    [users, currentUser.email]
+  );
 
-.hn-portal-btn-ghost {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-}
+  const [selectedContactEmail, setSelectedContactEmail] = useState<string>(
+    contacts[0]?.email || ""
+  );
+  const [draft, setDraft] = useState("");
 
-.hn-portal-btn-danger {
-  background: #b91c1c;
-  color: #ffffff;
-}
+  const myListings = useMemo(
+    () => listings.filter((l) => l.ownerId === currentUser.id),
+    [listings, currentUser.id]
+  );
 
-.hn-portal-btn-primary {
-  background: #0d3b2e;
-  color: #ffffff;
-}
+  const myInspections = useMemo(
+    () =>
+      inspections.filter(
+        (i) => i.seekerId === currentUser.id || i.agentId === currentUser.id
+      ),
+    [inspections, currentUser.id]
+  );
 
-.hn-portal-btn-gold {
-  background: #d4af37;
-  color: #0d3b2e;
-}
+  const activeThread = useMemo(
+    () =>
+      directMessages.filter(
+        (m) =>
+          (m.fromEmail === currentUser.email && m.toEmail === selectedContactEmail) ||
+          (m.fromEmail === selectedContactEmail && m.toEmail === currentUser.email)
+      ),
+    [directMessages, currentUser.email, selectedContactEmail]
+  );
 
-.hn-portal-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 12px 24px 0;
-  background: #ffffff;
-  border-bottom: 1px solid #e2ebe5;
-  overflow-x: auto;
-}
+  const initials = currentUser.name
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
-.hn-portal-tab {
-  background: transparent;
-  border: none;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #4b6358;
-  cursor: pointer;
-  border-bottom: 3px solid transparent;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-}
+  const handleSavePhone = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateWhatsApp(whatsappInput.trim());
+    setSavedNotice("WhatsApp number updated.");
+    setTimeout(() => setSavedNotice(""), 2500);
+  };
 
-.hn-portal-tab.active {
-  color: #0d3b2e;
-  border-bottom-color: #0d3b2e;
-}
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft.trim() || !selectedContactEmail) return;
+    onSendDirectMessage(selectedContactEmail, draft.trim());
+    setDraft("");
+  };
 
-.hn-portal-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 24px;
-}
+  const handlePostListing = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !location.trim() || !price.trim()) return;
+    if (boostTier !== "None" && !paymentRef.trim()) {
+      setPostNotice("Please enter your bank transfer reference for the boost plan.");
+      return;
+    }
 
-.hn-portal-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 14px;
-  margin-bottom: 22px;
-}
+    onCreateListing({
+      title: title.trim(),
+      type,
+      location: location.trim(),
+      price: price.trim(),
+      whatsapp: (listingWhatsapp || currentUser.whatsapp).replace(/\D/g, ""),
+      boostTier,
+      paymentRef: paymentRef.trim() || undefined,
+    });
 
-.hn-portal-stat {
-  background: #ffffff;
-  border: 1px solid #e2ebe5;
-  border-radius: 14px;
-  padding: 16px;
-}
+    setTitle("");
+    setLocation("");
+    setPrice("");
+    setBoostTier("None");
+    setPaymentRef("");
+    setPostNotice("Property submitted! It is now pending admin approval.");
+    setTimeout(() => setPostNotice(""), 3500);
+  };
 
-.hn-portal-stat span {
-  font-size: 12px;
-  color: #5d7369;
-  display: block;
-}
+  const selectedBoostPlan = BOOST_OPTIONS.find((b) => b.tier === boostTier);
 
-.hn-portal-stat strong {
-  font-size: 24px;
-  color: #0d3b2e;
-  margin-top: 4px;
-  display: block;
-}
+  return (
+    <div className="hn-portal-backdrop" onClick={onClose}>
+      <div className="hn-portal-shell" onClick={(e) => e.stopPropagation()}>
+        <header className="hn-portal-header">
+          <div className="hn-portal-identity">
+            <div className="hn-portal-avatar">{initials || "HN"}</div>
+            <div>
+              <h2 className="hn-portal-title">{currentUser.name}</h2>
+              <div className="hn-portal-sub">
+                <span className="hn-role-pill">{currentUser.role}</span>
+                <span>{currentUser.email}</span>
+                {currentUser.whatsapp && <span>WA: {currentUser.whatsapp}</span>}
+              </div>
+            </div>
+          </div>
 
-.hn-portal-card {
-  background: #ffffff;
-  border: 1px solid #e2ebe5;
-  border-radius: 14px;
-  padding: 18px;
-  margin-bottom: 14px;
-}
+          <div className="hn-portal-actions">
+            <button
+              type="button"
+              className="hn-portal-btn hn-portal-btn-danger"
+              onClick={onSignOut}
+            >
+              <LogOut size={15} /> Sign Out
+            </button>
+            <button
+              type="button"
+              className="hn-portal-btn hn-portal-btn-ghost"
+              onClick={onClose}
+            >
+              <X size={16} /> Close
+            </button>
+          </div>
+        </header>
 
-.hn-chat-layout {
-  display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: 16px;
-  height: calc(90vh - 230px);
-  min-height: 420px;
-}
+        <div className="hn-portal-tabs">
+          <button
+            type="button"
+            className={`hn-portal-tab ${tab === "overview" ? "active" : ""}`}
+            onClick={() => setTab("overview")}
+          >
+            <CalendarCheck size={16} /> Overview
+          </button>
+          {currentUser.role === "agent" && (
+            <button
+              type="button"
+              className={`hn-portal-tab ${tab === "post" ? "active" : ""}`}
+              onClick={() => setTab("post")}
+            >
+              <PlusCircle size={16} /> Post Property
+            </button>
+          )}
+          <button
+            type="button"
+            className={`hn-portal-tab ${tab === "messages" ? "active" : ""}`}
+            onClick={() => setTab("messages")}
+          >
+            <MessageSquare size={16} /> Direct Messages ({directMessages.length})
+          </button>
+          <button
+            type="button"
+            className={`hn-portal-tab ${tab === "listings" ? "active" : ""}`}
+            onClick={() => setTab("listings")}
+          >
+            <Building2 size={16} /> My Listings ({myListings.length})
+          </button>
+          <button
+            type="button"
+            className={`hn-portal-tab ${tab === "profile" ? "active" : ""}`}
+            onClick={() => setTab("profile")}
+          >
+            <UserCircle2 size={16} /> Profile &amp; WhatsApp
+          </button>
+        </div>
 
-.hn-chat-contacts {
-  background: #ffffff;
-  border: 1px solid #e2ebe5;
-  border-radius: 14px;
-  overflow-y: auto;
-  padding: 10px;
-}
+        <div className="hn-portal-body">
+          {tab === "overview" && (
+            <>
+              <div className="hn-portal-stats">
+                <div className="hn-portal-stat">
+                  <span>My Listings</span>
+                  <strong>{myListings.length}</strong>
+                </div>
+                <div className="hn-portal-stat">
+                  <span>Inspections</span>
+                  <strong>{myInspections.length}</strong>
+                </div>
+                <div className="hn-portal-stat">
+                  <span>Direct Chats</span>
+                  <strong>{directMessages.length}</strong>
+                </div>
+              </div>
 
-.hn-chat-contact {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
-  border-radius: 10px;
-  padding: 12px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
+              <div className="hn-portal-card">
+                <h3 style={{ marginTop: 0 }}>Recent Inspection Bookings</h3>
+                {myInspections.length === 0 ? (
+                  <p style={{ color: "#5d7369" }}>No inspection bookings yet.</p>
+                ) : (
+                  myInspections.map((ins) => (
+                    <div
+                      key={ins.id}
+                      style={{
+                        padding: "10px 0",
+                        borderBottom: "1px solid #eef3f0",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <div>
+                        <strong>{ins.propertyTitle}</strong>
+                        <div style={{ fontSize: 13, color: "#5d7369" }}>
+                          {ins.preferredDate} at {ins.preferredTime} — {ins.seekerName}
+                        </div>
+                      </div>
+                      <span className="hn-role-pill">{ins.status}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
 
-.hn-chat-contact.active,
-.hn-chat-contact:hover {
-  background: #eaf4ef;
-}
+          {tab === "post" && currentUser.role === "agent" && (
+            <div className="hn-portal-card">
+              <h3 style={{ marginTop: 0 }}>Post a New Property</h3>
+              <form
+                onSubmit={handlePostListing}
+                style={{ display: "grid", gap: 12, maxWidth: 640 }}
+              >
+                <input
+                  type="text"
+                  placeholder="Property Title (e.g. 2 Bedroom Flat in Choba) *"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <select
+                    value={type}
+                    onChange={(e) => setType(e.target.value as NewPortalListing["type"])}
+                    style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                  >
+                    <option value="For Rent">For Rent</option>
+                    <option value="For Sale">For Sale</option>
+                    <option value="Shortlet">Shortlet</option>
+                    <option value="Land">Land</option>
+                    <option value="Commercial">Commercial</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Price (e.g. ₦1,500,000 / yr) *"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    required
+                    style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Location (e.g. Port Harcourt, Rivers State) *"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  required
+                  style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                />
+                <input
+                  type="text"
+                  placeholder="WhatsApp Number (e.g. 2348012345678)"
+                  value={listingWhatsapp}
+                  onChange={(e) => setListingWhatsapp(e.target.value)}
+                  style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #cddbd3" }}
+                />
 
-.hn-chat-thread-panel {
-  background: #ffffff;
-  border: 1px solid #e2ebe5;
-  border-radius: 14px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
+                <div style={{ marginTop: 6 }}>
+                  <label style={{ fontSize: 13, fontWeight: 700, color: "#0d3b2e" }}>
+                    Optional Boost Plan (Get More Inquiries)
+                  </label>
+                  <select
+                    value={boostTier}
+                    onChange={(e) => setBoostTier(e.target.value as NewPortalListing["boostTier"])}
+                    style={{
+                      width: "100%",
+                      marginTop: 6,
+                      padding: "11px 14px",
+                      borderRadius: 10,
+                      border: "1px solid #cddbd3",
+                    }}
+                  >
+                    {BOOST_OPTIONS.map((opt) => (
+                      <option key={opt.tier} value={opt.tier}>
+                        {opt.label} — {opt.price} ({opt.note})
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-.hn-chat-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+                {boostTier !== "None" && (
+                  <div
+                    style={{
+                      background: "#fef9e7",
+                      border: "1px solid #f0d77a",
+                      borderRadius: 12,
+                      padding: 14,
+                      fontSize: 13,
+                    }}
+                  >
+                    <strong>Boost Payment: {selectedBoostPlan?.price}</strong>
+                    <div style={{ marginTop: 4, color: "#4b5563" }}>
+                      Transfer to the Home Naija Admin account, then enter your transfer
+                      reference below so Admin can approve your boost:
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Transfer Reference / Sender Name *"
+                      value={paymentRef}
+                      onChange={(e) => setPaymentRef(e.target.value)}
+                      required
+                      style={{
+                        width: "100%",
+                        marginTop: 10,
+                        padding: "10px 12px",
+                        borderRadius: 8,
+                        border: "1px solid #d4af37",
+                      }}
+                    />
+                  </div>
+                )}
 
-.hn-chat-bubble {
-  max-width: 72%;
-  padding: 10px 14px;
-  border-radius: 14px;
-  font-size: 14px;
-  line-height: 1.45;
-}
+                <button
+                  type="submit"
+                  className="hn-portal-btn hn-portal-btn-primary"
+                  style={{ width: "fit-content", padding: "11px 20px" }}
+                >
+                  <PlusCircle size={16} /> Submit Property Listing
+                </button>
 
-.hn-chat-bubble.mine {
-  align-self: flex-end;
-  background: #0d3b2e;
-  color: #ffffff;
-}
+                {postNotice && (
+                  <p style={{ margin: 0, color: "#0d3b2e", fontWeight: 600 }}>
+                    {postNotice}
+                  </p>
+                )}
+              </form>
+            </div>
+          )}
 
-.hn-chat-bubble.theirs {
-  align-self: flex-start;
-  background: #eef3f0;
-  color: #132a21;
-}
+          {tab === "messages" && (
+            <div className="hn-chat-layout">
+              <div className="hn-chat-contacts">
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#5d7369",
+                    padding: "6px 10px",
+                  }}
+                >
+                  CONTACTS ({contacts.length})
+                </div>
+                {contacts.length === 0 ? (
+                  <p style={{ padding: 12, fontSize: 13, color: "#5d7369" }}>
+                    No other registered users yet.
+                  </p>
+                ) : (
+                  contacts.map((c) => (
+                    <button
+                      key={c.email}
+                      type="button"
+                      className={`hn-chat-contact ${
+                        selectedContactEmail === c.email ? "active" : ""
+                      }`}
+                      onClick={() => setSelectedContactEmail(c.email)}
+                    >
+                      <strong>{c.name}</strong>
+                      <span style={{ fontSize: 12, color: "#5d7369" }}>
+                        {c.role} · {c.email}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
 
-.hn-chat-form {
-  display: flex;
-  gap: 10px;
-  padding: 12px 16px;
-  border-top: 1px solid #e2ebe5;
-  background: #fafdfb;
-}
+              <div className="hn-chat-thread-panel">
+                <div
+                  style={{
+                    padding: "12px 18px",
+                    borderBottom: "1px solid #e2ebe5",
+                    fontWeight: 700,
+                  }}
+                >
+                  {selectedContactEmail || "Select a contact to message"}
+                </div>
 
-.hn-chat-form input {
-  flex: 1;
-  border: 1px solid #cddbd3;
-  border-radius: 10px;
-  padding: 10px 14px;
-  font-size: 14px;
-}
+                <div className="hn-chat-messages">
+                  {activeThread.length === 0 ? (
+                    <p style={{ color: "#5d7369", fontSize: 14 }}>
+                      Start a direct conversation with this user.
+                    </p>
+                  ) : (
+                    activeThread.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`hn-chat-bubble ${
+                          m.fromEmail === currentUser.email ? "mine" : "theirs"
+                        }`}
+                      >
+                        <div>{m.text}</div>
+                        <div style={{ fontSize: 11, opacity: 0.75, marginTop: 4 }}>
+                          {m.time}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
 
-@media (max-width: 820px) {
-  .hn-chat-layout {
-    grid-template-columns: 1fr;
-    height: auto;
-  }
-  .hn-portal-shell {
-    height: 95vh;
-  }
-}
+                <form className="hn-chat-form" onSubmit={handleSend}>
+                  <input
+                    type="text"
+                    placeholder="Write a direct message..."
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    disabled={!selectedContactEmail}
+                  />
+                  <button
+                    type="submit"
+                    className="hn-portal-btn hn-portal-btn-primary"
+                    disabled={!selectedContactEmail}
+                  >
+                    Send
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {tab === "listings" && (
+            <div>
+              {myListings.length === 0 ? (
+                <div className="hn-portal-card">
+                  <p style={{ margin: 0, color: "#5d7369" }}>
+                    You haven&apos;t posted any listings yet.
+                  </p>
+                </div>
+              ) : (
+                myListings.map((l) => (
+                  <div key={l.id} className="hn-portal-card">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div>
+                        <strong>{l.title}</strong>
+                        <div style={{ fontSize: 13, color: "#5d7369" }}>
+                          {l.location} · {l.type} · {l.price} · Boost: {l.boostTier}
+                        </div>
+                      </div>
+                      <span className="hn-role-pill">
+                        {l.approved ? "Approved" : "Pending"}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === "profile" && (
+            <div className="hn-portal-card">
+              <h3 style={{ marginTop: 0 }}>Profile &amp; WhatsApp Settings</h3>
+              <p style={{ fontSize: 14, color: "#4b6358" }}>
+                <strong>Bio / Agency:</strong> {currentUser.agencyOrBio || "—"}
+              </p>
+              <form
+                onSubmit={handleSavePhone}
+                style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}
+              >
+                <input
+                  type="text"
+                  value={whatsappInput}
+                  onChange={(e) => setWhatsappInput(e.target.value)}
+                  placeholder="2348012345678"
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: 10,
+                    border: "1px solid #cddbd3",
+                    minWidth: 240,
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="hn-portal-btn hn-portal-btn-gold"
+                >
+                  <PhoneCall size={15} /> Save WhatsApp Number
+                </button>
+              </form>
+              {savedNotice && (
+                <p style={{ color: "#0d3b2e", fontWeight: 600, marginTop: 10 }}>
+                  {savedNotice}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
