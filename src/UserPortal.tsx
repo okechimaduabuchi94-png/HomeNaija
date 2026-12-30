@@ -7,6 +7,7 @@ import {
   PhoneCall,
   PlusCircle,
   UserCircle2,
+  Video,
   X,
 } from "lucide-react";
 import "./portal.css";
@@ -28,6 +29,7 @@ export interface NewPortalListing {
   boostTier: "None" | "Spotlight" | "Featured" | "VIP";
   paymentRef?: string;
   images: string[];
+  videoUrl?: string;
 }
 
 interface PortalUser {
@@ -51,6 +53,7 @@ interface PortalListing {
   boostTier: string;
   approved: boolean;
   images?: string[];
+  videoUrl?: string;
 }
 
 interface PortalInspection {
@@ -114,6 +117,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   const [paymentRef, setPaymentRef] = useState("");
   const [postNotice, setPostNotice] = useState("");
   const [images, setImages] = useState<string[]>([]);
+  const [videoUrl, setVideoUrl] = useState("");
 
   useEffect(() => {
     setWhatsappInput(currentUser.whatsapp || "");
@@ -188,6 +192,20 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     e.target.value = "";
   };
 
+  const handleVideoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      setPostNotice("Video file should be 25MB or smaller (or paste a YouTube/video link).");
+      e.target.value = "";
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setVideoUrl(objectUrl);
+    setPostNotice("Video preview attached for this session. For permanent links, paste a video URL.");
+    e.target.value = "";
+  };
+
   const handleSavePhone = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = whatsappInput.replace(/\D/g, "");
@@ -222,6 +240,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
       boostTier,
       paymentRef: paymentRef.trim() || undefined,
       images,
+      videoUrl: videoUrl.trim() || undefined,
     });
 
     setTitle("");
@@ -230,6 +249,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     setBoostTier("None");
     setPaymentRef("");
     setImages([]);
+    setVideoUrl("");
     setPostNotice("Property submitted! It is now pending admin approval.");
     setTab("listings");
     setTimeout(() => setPostNotice(""), 3500);
@@ -374,7 +394,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
               >
                 <input
                   type="text"
-                  placeholder="Property Title (e.g. 2 Bedroom Flat in Choba) *"
+                  placeholder="e.g. Luxury 4-Bedroom Detached Duplex in GRA Phase 2 *"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
@@ -394,7 +414,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                   </select>
                   <input
                     type="text"
-                    placeholder="Price (e.g. ₦1,500,000 / yr) *"
+                    placeholder="e.g. ₦4,500,000 / yr *"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     required
@@ -403,7 +423,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                 </div>
                 <input
                   type="text"
-                  placeholder="Location (e.g. Port Harcourt, Rivers State) *"
+                  placeholder="e.g. GRA Phase 2, Port Harcourt, Rivers State *"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   required
@@ -471,6 +491,79 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                           </button>
                         </div>
                       ))}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  style={{
+                    background: "#f4f8f5",
+                    border: "1px solid #d5e2da",
+                    borderRadius: 12,
+                    padding: 12,
+                  }}
+                >
+                  <label
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: "#0d3b2e",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    <Video size={15} /> Property Tour Video (Link or Short Clip)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="Paste YouTube, TikTok, or direct .mp4 video link (optional)"
+                    value={videoUrl.startsWith("blob:") ? "" : videoUrl}
+                    onChange={(e) => setVideoUrl(e.target.value)}
+                    style={{
+                      width: "100%",
+                      marginTop: 8,
+                      padding: "10px 12px",
+                      borderRadius: 9,
+                      border: "1px solid #cddbd3",
+                      background: "#fff",
+                    }}
+                  />
+                  <div style={{ marginTop: 8 }}>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      onChange={handleVideoFileUpload}
+                      style={{ fontSize: 12 }}
+                    />
+                  </div>
+                  {videoUrl && (
+                    <div style={{ marginTop: 10 }}>
+                      {videoUrl.includes("youtube.com/watch") ||
+                      videoUrl.includes("youtu.be/") ? (
+                        <div style={{ fontSize: 12, color: "#0d3b2e", fontWeight: 600 }}>
+                          Video link attached: {videoUrl}
+                        </div>
+                      ) : (
+                        <video
+                          src={videoUrl}
+                          controls
+                          style={{
+                            width: "100%",
+                            maxHeight: 200,
+                            borderRadius: 10,
+                            background: "#000",
+                          }}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setVideoUrl("")}
+                        className="hn-portal-btn hn-portal-btn-danger"
+                        style={{ marginTop: 6 }}
+                      >
+                        Remove Video
+                      </button>
                     </div>
                   )}
                 </div>
@@ -673,6 +766,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                           <strong>{l.title}</strong>
                           <div style={{ fontSize: 13, color: "#5d7369" }}>
                             {l.location} · {l.type} · {l.price} · Boost: {l.boostTier}
+                            {l.videoUrl ? " · Video attached" : ""}
                           </div>
                         </div>
                       </div>
