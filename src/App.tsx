@@ -369,7 +369,7 @@ export default function App() {
       user_metadata?: Record<string, unknown>;
     }) {
       if (!supabase || !authUser.email) return;
-      const emailClean = authUser.email.toLowerCase();
+      const emailClean = authUser.email.trim().toLowerCase();
       const meta = authUser.user_metadata || {};
       const metaRole: AccountRole = meta.role === "agent" ? "agent" : "seeker";
       const metaName =
@@ -380,11 +380,21 @@ export default function App() {
         typeof meta.whatsapp === "string" ? meta.whatsapp.replace(/\D/g, "") : "";
       const metaBio = typeof meta.agencyOrBio === "string" ? meta.agencyOrBio : "";
 
-      const { data: profile } = await supabase
-        .from("hn_users")
-        .select("*")
-        .eq("email", emailClean)
-        .maybeSingle();
+      let profile: Record<string, unknown> | null = null;
+      try {
+        const { data, error } = await supabase
+          .from("hn_users")
+          .select("*")
+          .eq("email", emailClean)
+          .maybeSingle();
+        if (error) {
+          addLog("PROFILE_READ_WARN", error.message, "warn");
+        } else {
+          profile = data;
+        }
+      } catch (err) {
+        addLog("PROFILE_READ_ERR", String(err), "error");
+      }
 
       const localMatch = (() => {
         try {
@@ -424,7 +434,7 @@ export default function App() {
           };
 
       if (!profile) {
-        await supabase.from("hn_users").upsert({
+        const { error: upsertErr } = await supabase.from("hn_users").upsert({
           id: account.id,
           name: account.name,
           email: account.email,
@@ -432,6 +442,9 @@ export default function App() {
           role: account.role,
           agency_or_bio: account.agencyOrBio,
         });
+        if (upsertErr) {
+          addLog("PROFILE_UPSERT_WARN", upsertErr.message, "warn");
+        }
       }
 
       if (!active) return;
@@ -752,15 +765,20 @@ export default function App() {
             password: regPassword,
           });
           if (error || !data.user) {
-            notify(error?.message || "Invalid email or password.");
+            const msg = error?.message || "Invalid email or password.";
+            addLog("LOGIN_FAILED", `${emailClean}: ${msg}`, "error");
+            notify(msg);
             return;
           }
 
-          const { data: profile } = await supabase
+          const { data: profile, error: profileErr } = await supabase
             .from("hn_users")
             .select("*")
             .eq("email", emailClean)
             .maybeSingle();
+          if (profileErr) {
+            addLog("PROFILE_FETCH_WARN", profileErr.message, "warn");
+          }
 
           const localMatch = users.find((u) => u.email.toLowerCase() === emailClean);
           const meta = data.user.user_metadata || {};
@@ -809,6 +827,7 @@ export default function App() {
         });
 
         if (error) {
+          addLog("SIGNUP_FAILED", `${emailClean}: ${error.message}`, "error");
           notify(error.message);
           return;
         }
@@ -823,7 +842,7 @@ export default function App() {
         };
 
         if (data.session) {
-          await supabase.from("hn_users").upsert({
+          const { error: upsertErr } = await supabase.from("hn_users").upsert({
             id: account.id,
             name: account.name,
             email: account.email,
@@ -831,6 +850,9 @@ export default function App() {
             role: account.role,
             agency_or_bio: account.agencyOrBio,
           });
+          if (upsertErr) {
+            addLog("PROFILE_UPSERT_WARN", upsertErr.message, "warn");
+          }
           setUsers((prev) => [
             account,
             ...prev.filter((u) => u.email.toLowerCase() !== emailClean),
@@ -839,7 +861,7 @@ export default function App() {
           setPortalOpen(true);
           notify(`Account created for ${account.name}!`);
         } else {
-          notify("Check your email to confirm your account, then log in.");
+          notify("Account created — confirm your email first, then log in.");
           setAuthMode("login");
         }
 
