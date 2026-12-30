@@ -6,6 +6,8 @@ import {
   UserPortal,
   type DirectMessage as PortalDirectMessage,
   type NewPortalListing,
+  type PaymentSettings,
+  type SeekerRequest,
 } from "./UserPortal";
 import { supabase } from "./supabase";
 
@@ -39,6 +41,7 @@ interface PropertyListing {
   images?: string[];
   videoUrl?: string;
   paymentRef?: string;
+  paymentVerified?: boolean;
 }
 
 interface InspectionBooking {
@@ -66,41 +69,15 @@ interface DirectMessage {
   createdAt: number;
 }
 
-interface BoostPlan {
-  tier: Exclude<BoostTier, "None">;
-  label: string;
-  priceNgn: string;
-  amountNgn: number;
-  durationDays: number;
-  perk: string;
-}
-
-const BOOST_PLANS: BoostPlan[] = [
-  {
-    tier: "Spotlight",
-    label: "Spotlight Boost",
-    priceNgn: "₦5,000",
-    amountNgn: 5000,
-    durationDays: 7,
-    perk: "Pinned above standard listings for 7 days",
-  },
-  {
-    tier: "Featured",
-    label: "Featured Boost",
-    priceNgn: "₦12,000",
-    amountNgn: 12000,
-    durationDays: 14,
-    perk: "Priority badge + 14-day top placement",
-  },
-  {
-    tier: "VIP",
-    label: "VIP Homepage Boost",
-    priceNgn: "₦25,000",
-    amountNgn: 25000,
-    durationDays: 30,
-    perk: "Maximum visibility + 30-day VIP tag",
-  },
-];
+const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
+  bankName: "GTBank / Access Bank (Set in Admin)",
+  accountName: "Home Naija Properties",
+  accountNumber: "0000000000",
+  instructions: "Transfer the exact boost fee and enter your transfer reference before submitting.",
+  spotlightPrice: 5000,
+  featuredPrice: 12000,
+  vipPrice: 25000,
+};
 
 const BOOST_RANK: Record<BoostTier, number> = {
   VIP: 3,
@@ -128,6 +105,7 @@ const SAMPLE_LISTINGS: PropertyListing[] = [
       "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=80",
     ],
     paymentRef: "HN-VIP-DEMO-001",
+    paymentVerified: true,
   },
   {
     id: "sample_lekki_2",
@@ -146,6 +124,7 @@ const SAMPLE_LISTINGS: PropertyListing[] = [
       "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80",
     ],
     paymentRef: "HN-FEAT-DEMO-002",
+    paymentVerified: true,
   },
   {
     id: "sample_abuja_3",
@@ -164,6 +143,7 @@ const SAMPLE_LISTINGS: PropertyListing[] = [
       "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=1200&q=80",
     ],
     paymentRef: "HN-SPOT-DEMO-003",
+    paymentVerified: true,
   },
 ];
 
@@ -174,7 +154,10 @@ const STORAGE_KEYS = {
   saved: "hn_saved_v2",
   inspections: "hn_inspections_v2",
   messages: "hn_messages_v2",
+  requests: "hn_seeker_requests_v1",
   adminPin: "hn_admin_pin_v2",
+  paymentSettings: "hn_payment_settings_v1",
+  aiCoAdmin: "hn_ai_coadmin_v1",
 };
 
 function getYouTubeEmbedUrl(url: string): string | null {
@@ -194,10 +177,67 @@ function getYouTubeEmbedUrl(url: string): string | null {
   }
 }
 
+function getGoogleMapEmbedUrl(location: string): string {
+  const q = encodeURIComponent(location.trim() || "Port Harcourt, Nigeria");
+  return `https://maps.google.com/maps?q=${q}&t=m&z=15&ie=UTF8&iwloc=B&output=embed`;
+}
+
+function getGoogleMapOpenUrl(location: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    location.trim() || "Port Harcourt, Nigeria"
+  )}`;
+}
+
+function generateAiCoAdminReply(
+  question: string,
+  paymentSettings: PaymentSettings
+): string {
+  const q = question.toLowerCase();
+  if (q.includes("pay") || q.includes("bank") || q.includes("account") || q.includes("transfer")) {
+    return `AI Co-Admin: To boost a listing, transfer the exact plan fee to ${paymentSettings.bankName} — ${paymentSettings.accountName} (${paymentSettings.accountNumber}). Then enter your transfer reference when posting the listing so Admin can verify and activate your boost.`;
+  }
+  if (q.includes("boost") || q.includes("price") || q.includes("cost") || q.includes("featured") || q.includes("vip")) {
+    return `AI Co-Admin: Current boost plans are Spotlight (₦${paymentSettings.spotlightPrice.toLocaleString()} / 7 days), Featured (₦${paymentSettings.featuredPrice.toLocaleString()} / 14 days), and VIP (₦${paymentSettings.vipPrice.toLocaleString()} / 30 days).`;
+  }
+  if (q.includes("request") || q.includes("looking for") || q.includes("need a house")) {
+    return "AI Co-Admin: House Seekers can open their dashboard and click 'Post Request' to share their preferred area, budget, and property type so agents can contact them directly.";
+  }
+  if (q.includes("map") || q.includes("location") || q.includes("address")) {
+    return "AI Co-Admin: Open any property and click 'View Details & Map' to see the live Google Map pin and open directions directly.";
+  }
+  if (q.includes("inspection") || q.includes("visit") || q.includes("book")) {
+    return "AI Co-Admin: House Seekers can open any listing and click 'Book Inspection' to pick a preferred date and time directly with the agent.";
+  }
+  if (q.includes("scam") || q.includes("report") || q.includes("fraud")) {
+    return "AI Co-Admin: Never pay rent or inspection fees before physically inspecting a property. Your report has been flagged for the Admin team to review immediately.";
+  }
+  return "AI Co-Admin: Thanks for contacting Home Naija Support! Our admin team has received your message and can follow up shortly. Ask me about boost payments, posting a seeker request, maps, or inspections.";
+}
+
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<ActiveView>("marketplace");
-  const [revenueOpen, setRevenueOpen] = useState(false);
+
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(STORAGE_KEYS.paymentSettings) || "null"
+      );
+      return saved ? { ...DEFAULT_PAYMENT_SETTINGS, ...saved } : DEFAULT_PAYMENT_SETTINGS;
+    } catch {
+      return DEFAULT_PAYMENT_SETTINGS;
+    }
+  });
+  const [draftPayment, setDraftPayment] = useState<PaymentSettings>(paymentSettings);
+  const [aiCoAdminEnabled, setAiCoAdminEnabled] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.aiCoAdmin);
+      return raw === null ? true : raw === "true";
+    } catch {
+      return true;
+    }
+  });
+  const [adminControlsOpen, setAdminControlsOpen] = useState(false);
 
   const [appLogs, setAppLogs] = useState<AppLogEntry[]>([
     {
@@ -221,6 +261,13 @@ export default function App() {
       }
     }
   );
+  const [seekerRequests, setSeekerRequests] = useState<SeekerRequest[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.requests) || "[]");
+    } catch {
+      return [];
+    }
+  });
 
   const addLog = (
     action: string,
@@ -282,6 +329,18 @@ export default function App() {
       return [];
     }
   });
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.paymentSettings, JSON.stringify(paymentSettings));
+  }, [paymentSettings]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.aiCoAdmin, String(aiCoAdminEnabled));
+  }, [aiCoAdminEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.requests, JSON.stringify(seekerRequests));
+  }, [seekerRequests]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -394,6 +453,12 @@ export default function App() {
   const [listingWhatsapp, setListingWhatsapp] = useState("");
   const [selectedBoost, setSelectedBoost] = useState<BoostTier>("None");
 
+  // Seeker Request inline form state (Seeker Dashboard)
+  const [srType, setSrType] = useState<SeekerRequest["propertyType"]>("For Rent");
+  const [srLocation, setSrLocation] = useState("");
+  const [srBudget, setSrBudget] = useState("");
+  const [srDetails, setSrDetails] = useState("");
+
   const [activeBookingProp, setActiveBookingProp] =
     useState<PropertyListing | null>(null);
   const [bookDate, setBookDate] = useState("");
@@ -472,6 +537,44 @@ export default function App() {
       ?.writeText(shareUrl)
       .then(() => notify("Share link copied! Paste it on WhatsApp or social media."))
       .catch(() => notify(`Share link: ${shareUrl}`));
+  }
+
+  function getBoostPrice(tier: BoostTier): number {
+    if (tier === "Spotlight") return paymentSettings.spotlightPrice;
+    if (tier === "Featured") return paymentSettings.featuredPrice;
+    if (tier === "VIP") return paymentSettings.vipPrice;
+    return 0;
+  }
+
+  function computeBoostExpiry(tier: BoostTier) {
+    if (tier === "Spotlight") return Date.now() + 7 * 86400000;
+    if (tier === "Featured") return Date.now() + 14 * 86400000;
+    if (tier === "VIP") return Date.now() + 30 * 86400000;
+    return 0;
+  }
+
+  function handleAddSeekerRequest(
+    req: Omit<SeekerRequest, "id" | "seekerId" | "seekerName" | "seekerEmail" | "createdAt">
+  ) {
+    if (!currentUser) {
+      notify("Please log in or register as a Seeker first.");
+      return;
+    }
+    const newReq: SeekerRequest = {
+      id: `req_${Date.now()}`,
+      seekerId: currentUser.id,
+      seekerName: currentUser.name,
+      seekerEmail: currentUser.email,
+      seekerWhatsapp: req.seekerWhatsapp || currentUser.whatsapp,
+      propertyType: req.propertyType,
+      preferredLocation: req.preferredLocation,
+      budget: req.budget,
+      details: req.details,
+      createdAt: Date.now(),
+    };
+    setSeekerRequests((prev) => [newReq, ...prev]);
+    addLog("SEEKER_REQUEST_POSTED", `${currentUser.name} requested ${req.propertyType} in ${req.preferredLocation}.`);
+    notify("Your property request has been posted for agents!");
   }
 
   async function persistListing(item: PropertyListing) {
@@ -589,15 +692,10 @@ export default function App() {
     notify("WhatsApp number updated on your profile and listings.");
   }
 
-  function computeBoostExpiry(tier: BoostTier) {
-    const plan = BOOST_PLANS.find((p) => p.tier === tier);
-    return plan ? Date.now() + plan.durationDays * 86400000 : 0;
-  }
-
   async function handleCreateListing(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser || currentUser.role !== "agent") {
-      notify("Register as an Agent first.");
+      notify("Only Agents can post properties.");
       return;
     }
     if (!title.trim() || !location.trim() || !price.trim()) {
@@ -723,16 +821,13 @@ export default function App() {
 
   const revenueSummary = useMemo(() => {
     const boostedListings = listings.filter((l) => l.boostTier !== "None");
-    const totalNgn = boostedListings.reduce((sum, l) => {
-      const plan = BOOST_PLANS.find((p) => p.tier === l.boostTier);
-      return sum + (plan ? plan.amountNgn : 0);
-    }, 0);
+    const totalNgn = boostedListings.reduce((sum, l) => sum + getBoostPrice(l.boostTier), 0);
     return {
       totalNgn,
       boostedCount: boostedListings.length,
       boostedListings,
     };
-  }, [listings]);
+  }, [listings, paymentSettings]);
 
   const publicListings = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -821,7 +916,7 @@ export default function App() {
           <button
             className="nav-btn"
             onClick={() => {
-              if (currentUser) {
+              if (currentUser && currentUser.role === "agent") {
                 setPortalOpen(true);
               } else {
                 setRegRole("agent");
@@ -842,18 +937,6 @@ export default function App() {
           >
             Admin
           </button>
-          <button
-            type="button"
-            className="nav-btn"
-            title="App Revenue Account"
-            onClick={() => {
-              setRevenueOpen(true);
-              setMenuOpen(false);
-            }}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-          >
-            <span aria-hidden="true">🏦</span> Revenue (₦{revenueSummary.totalNgn.toLocaleString()})
-          </button>
         </div>
         <button
           className="list-button"
@@ -862,9 +945,9 @@ export default function App() {
             if (currentUser) {
               setPortalOpen(true);
             } else {
-              setRegRole("agent");
+              setRegRole("seeker");
               setAuthMode("login");
-              setView("agent-dash");
+              setView("seeker-dash");
             }
           }}
         >
@@ -883,14 +966,14 @@ export default function App() {
 
       <section id="home" className="hero">
         <div className="hero-content">
-          <p className="eyebrow">AGENTS · SEEKERS · PHOTO &amp; VIDEO TOURS</p>
+          <p className="eyebrow">AGENTS · SEEKERS · LIVE MAPS · VIDEO TOURS</p>
           <h1>
             Find Your Place,
             <span>Build Your Future.</span>
           </h1>
           <p className="hero-description">
-            Watch property tour videos, message agents directly inside the app,
-            book physical inspections in one click, and boost listings.
+            Search verified properties with live Google Maps, post a request of
+            what you need, watch video tours, and book physical inspections.
           </p>
           <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
             <button
@@ -937,20 +1020,22 @@ export default function App() {
               }}
             >
               <h2 style={{ margin: 0 }}>Approved &amp; Boosted Properties</h2>
-              <button
-                type="button"
-                className="hn-btn-ghost"
-                onClick={async () => {
-                  setListings(SAMPLE_LISTINGS);
-                  localStorage.setItem(STORAGE_KEYS.listings, JSON.stringify(SAMPLE_LISTINGS));
-                  for (const s of SAMPLE_LISTINGS) {
-                    await persistListing(s);
-                  }
-                  notify("Loaded sample Nigerian listings.");
-                }}
-              >
-                Restore Sample Properties
-              </button>
+              {adminUnlocked && (
+                <button
+                  type="button"
+                  className="hn-btn-ghost"
+                  onClick={async () => {
+                    setListings(SAMPLE_LISTINGS);
+                    localStorage.setItem(STORAGE_KEYS.listings, JSON.stringify(SAMPLE_LISTINGS));
+                    for (const s of SAMPLE_LISTINGS) {
+                      await persistListing(s);
+                    }
+                    notify("Loaded sample Nigerian listings.");
+                  }}
+                >
+                  Restore Sample Properties
+                </button>
+              )}
             </div>
             <div className="hn-toolbar">
               <input
@@ -1006,7 +1091,7 @@ export default function App() {
                             style={{ border: "none", cursor: "pointer" }}
                             onClick={() => openPropertyDetail(item)}
                           >
-                            View Details
+                            View Details &amp; Map
                           </button>
                           <button
                             className="hn-btn-ghost"
@@ -1197,6 +1282,83 @@ export default function App() {
               {view === "seeker-dash" ? (
                 <div className="hn-box">
                   <h3>House Seeker Dashboard</h3>
+                  <p className="hn-muted" style={{ marginTop: 0 }}>
+                    Search listings, post a request of what you need, book inspections, and message agents directly.
+                  </p>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    style={{ border: "none", cursor: "pointer", marginBottom: 16 }}
+                    onClick={() => setView("marketplace")}
+                  >
+                    Search Properties in Marketplace
+                  </button>
+
+                  <h4>Post a Request of What You Need</h4>
+                  <form
+                    className="hn-form"
+                    style={{ marginBottom: 20 }}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!currentUser) {
+                        notify("Please log in or register as a Seeker first.");
+                        return;
+                      }
+                      if (!srLocation.trim() || !srBudget.trim() || !srDetails.trim()) return;
+                      handleAddSeekerRequest({
+                        seekerWhatsapp: currentUser.whatsapp,
+                        propertyType: srType,
+                        preferredLocation: srLocation.trim(),
+                        budget: srBudget.trim(),
+                        details: srDetails.trim(),
+                      });
+                      setSrLocation("");
+                      setSrBudget("");
+                      setSrDetails("");
+                    }}
+                  >
+                    <select
+                      value={srType}
+                      onChange={(e) =>
+                        setSrType(e.target.value as SeekerRequest["propertyType"])
+                      }
+                    >
+                      <option value="For Rent">For Rent</option>
+                      <option value="For Sale">For Sale</option>
+                      <option value="Shortlet">Shortlet</option>
+                      <option value="Land">Land</option>
+                      <option value="Commercial">Commercial</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Preferred Location (e.g. Choba, Lekki) *"
+                      value={srLocation}
+                      onChange={(e) => setSrLocation(e.target.value)}
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="Budget (e.g. ₦1,200,000 / yr) *"
+                      value={srBudget}
+                      onChange={(e) => setSrBudget(e.target.value)}
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="Details (e.g. 2 bed flat, gated estate, steady power) *"
+                      value={srDetails}
+                      onChange={(e) => setSrDetails(e.target.value)}
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className="primary-button"
+                      style={{ border: "none", cursor: "pointer" }}
+                    >
+                      Post Request
+                    </button>
+                  </form>
+
                   <h4>My Inspection Bookings ({myInspections.length})</h4>
                   <div className="hn-stack">
                     {myInspections.map((b) => (
@@ -1243,7 +1405,7 @@ export default function App() {
                           className="hn-btn-ghost"
                           onClick={() => setActiveChatProp(item)}
                         >
-                          Message
+                          Message Agent
                         </button>
                       </div>
                     ))}
@@ -1274,7 +1436,7 @@ export default function App() {
                     </select>
                     <input
                       type="text"
-                      placeholder="e.g. Woji, Port Harcourt *"
+                      placeholder="Full Address / Location (for Google Map) *"
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
                       required
@@ -1297,11 +1459,15 @@ export default function App() {
                       onChange={(e) => setSelectedBoost(e.target.value as BoostTier)}
                     >
                       <option value="None">Standard (Free)</option>
-                      {BOOST_PLANS.map((plan) => (
-                        <option key={plan.tier} value={plan.tier}>
-                          {plan.label} — {plan.priceNgn} ({plan.durationDays}d)
-                        </option>
-                      ))}
+                      <option value="Spotlight">
+                        Spotlight Boost — ₦{paymentSettings.spotlightPrice.toLocaleString()} (7d)
+                      </option>
+                      <option value="Featured">
+                        Featured Boost — ₦{paymentSettings.featuredPrice.toLocaleString()} (14d)
+                      </option>
+                      <option value="VIP">
+                        VIP Homepage Boost — ₦{paymentSettings.vipPrice.toLocaleString()} (30d)
+                      </option>
                     </select>
                     <button
                       type="submit"
@@ -1311,6 +1477,41 @@ export default function App() {
                       Submit Listing
                     </button>
                   </form>
+
+                  <h4 style={{ marginTop: "20px" }}>
+                    Seeker Requests ({seekerRequests.length})
+                  </h4>
+                  <div className="hn-stack">
+                    {seekerRequests.length === 0 ? (
+                      <p className="hn-muted">No seeker requests posted yet.</p>
+                    ) : (
+                      seekerRequests.map((r) => (
+                        <div key={r.id} className="hn-row-item">
+                          <div>
+                            <strong>
+                              {r.propertyType} · {r.preferredLocation} ({r.budget})
+                            </strong>
+                            <div className="hn-muted">
+                              {r.seekerName}: {r.details}
+                            </div>
+                          </div>
+                          {r.seekerWhatsapp && (
+                            <a
+                              href={getWhatsAppHref(
+                                r.seekerWhatsapp,
+                                `Hello ${r.seekerName}, I saw your ${r.propertyType} request in ${r.preferredLocation} (${r.budget}) on Home Naija.`
+                              )}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="hn-btn-ghost"
+                            >
+                              WhatsApp
+                            </a>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
 
                   <h4 style={{ marginTop: "20px" }}>
                     Inspection Requests ({myInspections.length})
@@ -1399,6 +1600,7 @@ export default function App() {
                   if (adminPinInput.trim() === adminPin) {
                     setAdminUnlocked(true);
                     setAdminPinInput("");
+                    setDraftPayment(paymentSettings);
                     addLog("ADMIN_UNLOCKED", "Admin unlocked the console.");
                   } else {
                     notify("Incorrect admin PIN.");
@@ -1425,62 +1627,12 @@ export default function App() {
         )}
       </main>
 
-      {revenueOpen && (
-        <div className="hn-modal-backdrop" onClick={() => setRevenueOpen(false)}>
-          <div
-            className="hn-box"
-            style={{ maxWidth: "560px", width: "100%" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 style={{ margin: 0 }}>🏦 Home Naija Revenue Account</h3>
-              <button className="hn-btn-ghost" onClick={() => setRevenueOpen(false)}>
-                Close
-              </button>
-            </div>
-            <p className="hn-muted" style={{ marginTop: 6 }}>
-              Track boost subscriptions, payment references, and payout readiness.
-            </p>
-            <div className="hn-portal-stats" style={{ marginTop: 12 }}>
-              <div className="hn-portal-stat">
-                <span>Total Boost Revenue</span>
-                <strong>₦{revenueSummary.totalNgn.toLocaleString()}</strong>
-              </div>
-              <div className="hn-portal-stat">
-                <span>Boosted Listings</span>
-                <strong>{revenueSummary.boostedCount}</strong>
-              </div>
-            </div>
-            <div className="hn-stack">
-              {revenueSummary.boostedListings.length === 0 ? (
-                <p className="hn-muted">No boost payments recorded yet.</p>
-              ) : (
-                revenueSummary.boostedListings.map((l) => {
-                  const plan = BOOST_PLANS.find((p) => p.tier === l.boostTier);
-                  return (
-                    <div key={l.id} className="hn-row-item">
-                      <div>
-                        <strong>{l.title}</strong>
-                        <div className="hn-muted">
-                          {l.boostTier} · {plan?.priceNgn || "₦0"} · Ref:{" "}
-                          {l.paymentRef || "Pending"}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {activeDetailProp && (
         <div className="hn-modal-backdrop" onClick={closePropertyDetail}>
           <div
             className="hn-box"
             style={{
-              maxWidth: "680px",
+              maxWidth: "700px",
               width: "100%",
               maxHeight: "90vh",
               overflowY: "auto",
@@ -1589,6 +1741,41 @@ export default function App() {
               <strong>Listed by:</strong> {activeDetailProp.ownerName} ·{" "}
               <strong>Listing ID:</strong> {activeDetailProp.id}
             </p>
+
+            <div style={{ marginTop: 14 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 8,
+                }}
+              >
+                <h4 style={{ margin: 0 }}>Property Location Map</h4>
+                <a
+                  href={getGoogleMapOpenUrl(activeDetailProp.location)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hn-btn-ghost"
+                  style={{ fontSize: 12 }}
+                >
+                  Open in Google Maps
+                </a>
+              </div>
+              <iframe
+                title={`Map for ${activeDetailProp.location}`}
+                src={getGoogleMapEmbedUrl(activeDetailProp.location)}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                style={{
+                  width: "100%",
+                  height: 240,
+                  border: "1px solid #d5e2da",
+                  borderRadius: 12,
+                }}
+                allowFullScreen
+              />
+            </div>
 
             <div className="hn-card-row" style={{ marginTop: 16 }}>
               <button
@@ -1746,37 +1933,252 @@ export default function App() {
 
       <footer>
         <span>© {new Date().getFullYear()} Home Naija</span>
-        <span>Agents · Seekers · Direct Messages · Inspections</span>
+        <span>Agents · Seekers · Live Maps · Inspections</span>
       </footer>
 
       {view === "admin-dash" && adminUnlocked && (
-        <AdminDashboard
-          onClose={() => setView("marketplace")}
-          onLock={() => {
-            setAdminUnlocked(false);
-            setView("marketplace");
-            addLog("ADMIN_LOCKED", "Admin locked the dashboard.", "info");
-          }}
-          users={users}
-          listings={listings}
-          inspections={inspections}
-          messages={messages}
-          appLogs={appLogs}
-          supportMessages={supportMessages}
-          onReplySupport={(text) => {
-            setSupportMessages((prev) => [
-              ...prev,
-              {
-                id: `${Date.now()}`,
-                sender: "admin",
-                text,
-                time: new Date().toLocaleTimeString(),
-              },
-            ]);
-            addLog("SUPPORT_REPLY", `Admin replied: ${text}`, "info");
-          }}
-          onClearLogs={() => setAppLogs([])}
-        />
+        <>
+          <div
+            style={{
+              position: "fixed",
+              bottom: 20,
+              left: 20,
+              zIndex: 99999,
+              display: "flex",
+              gap: 8,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setDraftPayment(paymentSettings);
+                setAdminControlsOpen(true);
+              }}
+              style={{
+                background: "#0d3b2e",
+                color: "#d4af37",
+                border: "2px solid #d4af37",
+                borderRadius: 999,
+                padding: "10px 16px",
+                fontWeight: 700,
+                cursor: "pointer",
+                boxShadow: "0 8px 24px rgba(0,0,0,0.3)",
+              }}
+            >
+              Revenue &amp; AI Co-Admin (₦{revenueSummary.totalNgn.toLocaleString()})
+            </button>
+          </div>
+
+          {adminControlsOpen && (
+            <div
+              className="hn-modal-backdrop"
+              style={{ zIndex: 100000 }}
+              onClick={() => setAdminControlsOpen(false)}
+            >
+              <div
+                className="hn-box"
+                style={{ maxWidth: 680, width: "100%", maxHeight: "90vh", overflowY: "auto" }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <h3 style={{ margin: 0 }}>Admin Monetization &amp; AI Co-Admin</h3>
+                  <button className="hn-btn-ghost" onClick={() => setAdminControlsOpen(false)}>
+                    Close
+                  </button>
+                </div>
+
+                <div className="hn-portal-stats" style={{ marginTop: 12 }}>
+                  <div className="hn-portal-stat">
+                    <span>Total Boost Revenue</span>
+                    <strong>₦{revenueSummary.totalNgn.toLocaleString()}</strong>
+                  </div>
+                  <div className="hn-portal-stat">
+                    <span>Boosted Listings</span>
+                    <strong>{revenueSummary.boostedCount}</strong>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    background: "#f4f8f5",
+                    border: "1px solid #d5e2da",
+                    borderRadius: 12,
+                    padding: 14,
+                    marginBottom: 16,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <strong>AI Co-Admin Auto-Reply</strong>
+                    <div className="hn-muted">
+                      Automatically answers support questions on boost payments, maps, inspections &amp; accounts.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={aiCoAdminEnabled ? "primary-button" : "hn-btn-ghost"}
+                    style={{ border: aiCoAdminEnabled ? "none" : undefined, cursor: "pointer" }}
+                    onClick={() => setAiCoAdminEnabled((v) => !v)}
+                  >
+                    {aiCoAdminEnabled ? "AI Co-Admin: ON" : "AI Co-Admin: OFF"}
+                  </button>
+                </div>
+
+                <h4>Receiving Payment Account &amp; Boost Pricing</h4>
+                <form
+                  className="hn-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setPaymentSettings(draftPayment);
+                    addLog("PAYMENT_SETTINGS_UPDATED", `Updated bank account to ${draftPayment.bankName} / ${draftPayment.accountNumber}`);
+                    notify("Payment account & boost prices saved!");
+                  }}
+                >
+                  <input
+                    type="text"
+                    placeholder="Bank Name (e.g. GTBank, OPay, Access Bank)"
+                    value={draftPayment.bankName}
+                    onChange={(e) => setDraftPayment({ ...draftPayment, bankName: e.target.value })}
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Account Name"
+                    value={draftPayment.accountName}
+                    onChange={(e) => setDraftPayment({ ...draftPayment, accountName: e.target.value })}
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Account Number"
+                    value={draftPayment.accountNumber}
+                    onChange={(e) => setDraftPayment({ ...draftPayment, accountNumber: e.target.value })}
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Payment instructions shown to agents"
+                    value={draftPayment.instructions}
+                    onChange={(e) => setDraftPayment({ ...draftPayment, instructions: e.target.value })}
+                  />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                    <input
+                      type="number"
+                      placeholder="Spotlight ₦"
+                      value={draftPayment.spotlightPrice}
+                      onChange={(e) =>
+                        setDraftPayment({
+                          ...draftPayment,
+                          spotlightPrice: Number(e.target.value) || 0,
+                        })
+                      }
+                    />
+                    <input
+                      type="number"
+                      placeholder="Featured ₦"
+                      value={draftPayment.featuredPrice}
+                      onChange={(e) =>
+                        setDraftPayment({
+                          ...draftPayment,
+                          featuredPrice: Number(e.target.value) || 0,
+                        })
+                      }
+                    />
+                    <input
+                      type="number"
+                      placeholder="VIP ₦"
+                      value={draftPayment.vipPrice}
+                      onChange={(e) =>
+                        setDraftPayment({
+                          ...draftPayment,
+                          vipPrice: Number(e.target.value) || 0,
+                        })
+                      }
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    style={{ border: "none", cursor: "pointer" }}
+                  >
+                    Save Payment Settings
+                  </button>
+                </form>
+
+                <h4 style={{ marginTop: 18 }}>Boost Payment Queue</h4>
+                <div className="hn-stack">
+                  {revenueSummary.boostedListings.length === 0 ? (
+                    <p className="hn-muted">No boost payments recorded yet.</p>
+                  ) : (
+                    revenueSummary.boostedListings.map((l) => (
+                      <div key={l.id} className="hn-row-item">
+                        <div>
+                          <strong>{l.title}</strong>
+                          <div className="hn-muted">
+                            {l.boostTier} · ₦{getBoostPrice(l.boostTier).toLocaleString()} · Ref:{" "}
+                            {l.paymentRef || "Pending"}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className={l.paymentVerified ? "hn-btn-ghost" : "primary-button"}
+                          style={{ border: l.paymentVerified ? undefined : "none", cursor: "pointer" }}
+                          onClick={async () => {
+                            const updated: PropertyListing = {
+                              ...l,
+                              paymentVerified: true,
+                              approved: true,
+                            };
+                            setListings((prev) =>
+                              prev.map((x) => (x.id === l.id ? updated : x))
+                            );
+                            await persistListing(updated);
+                            notify("Payment verified & listing approved!");
+                          }}
+                        >
+                          {l.paymentVerified ? "Verified" : "Verify & Approve"}
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <AdminDashboard
+            onClose={() => setView("marketplace")}
+            onLock={() => {
+              setAdminUnlocked(false);
+              setAdminControlsOpen(false);
+              setView("marketplace");
+              addLog("ADMIN_LOCKED", "Admin locked the dashboard.", "info");
+            }}
+            users={users}
+            listings={listings}
+            inspections={inspections}
+            messages={messages}
+            appLogs={appLogs}
+            supportMessages={supportMessages}
+            onReplySupport={(text) => {
+              setSupportMessages((prev) => [
+                ...prev,
+                {
+                  id: `${Date.now()}`,
+                  sender: "admin",
+                  text,
+                  time: new Date().toLocaleTimeString(),
+                },
+              ]);
+              addLog("SUPPORT_REPLY", `Admin replied: ${text}`, "info");
+            }}
+            onClearLogs={() => setAppLogs([])}
+          />
+        </>
       )}
 
       {currentUser && portalOpen && (
@@ -1786,6 +2188,8 @@ export default function App() {
           listings={listings}
           inspections={inspections}
           directMessages={directMessages}
+          seekerRequests={seekerRequests}
+          paymentSettings={paymentSettings}
           onSendDirectMessage={(toEmail: string, text: string) => {
             const next: PortalDirectMessage[] = [
               ...directMessages,
@@ -1810,6 +2214,7 @@ export default function App() {
             }
           }}
           onCreateListing={async (newProp: NewPortalListing) => {
+            if (currentUser.role !== "agent") return;
             const newItem: PropertyListing = {
               id: `prop_${Date.now()}`,
               title: newProp.title,
@@ -1826,6 +2231,7 @@ export default function App() {
               images: newProp.images || [],
               videoUrl: newProp.videoUrl,
               paymentRef: newProp.paymentRef,
+              paymentVerified: false,
             };
             setListings((prev) => [newItem, ...prev]);
             await persistListing(newItem);
@@ -1839,6 +2245,7 @@ export default function App() {
             );
             notify("Property submitted! Pending Admin approval.");
           }}
+          onCreateSeekerRequest={handleAddSeekerRequest}
           onSignOut={() => {
             setCurrentUser(null);
             setPortalOpen(false);
@@ -1849,8 +2256,9 @@ export default function App() {
 
       <LiveChatWidget
         messages={supportMessages}
-        onSendUserMessage={(text, autoReply) => {
+        onSendUserMessage={(text) => {
           const time = new Date().toLocaleTimeString();
+          const aiReply = generateAiCoAdminReply(text, paymentSettings);
           setSupportMessages((prev) => [
             ...prev,
             {
@@ -1860,14 +2268,22 @@ export default function App() {
               text,
               time,
             },
-            {
-              id: `${Date.now()}-b`,
-              sender: "bot",
-              text: autoReply,
-              time,
-            },
+            ...(aiCoAdminEnabled
+              ? [
+                  {
+                    id: `${Date.now()}-ai`,
+                    sender: "bot" as const,
+                    text: aiReply,
+                    time,
+                  },
+                ]
+              : []),
           ]);
-          addLog("SUPPORT_MESSAGE", `User asked: ${text}`, "info");
+          addLog(
+            "SUPPORT_MESSAGE",
+            `User asked: ${text}${aiCoAdminEnabled ? " (AI Co-Admin replied)" : ""}`,
+            "info"
+          );
         }}
       />
     </>
