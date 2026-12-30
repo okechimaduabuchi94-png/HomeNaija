@@ -1147,7 +1147,7 @@ export default function App() {
             notify("Property submitted! Pending Admin approval.");
           }}
           onSignOut={() => {
-          onSignOut={() => {
+        
             setCurrentUser(null);
             setPortalOpen(false);
           }}
