@@ -2,8 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { AdminDashboard, type AppLogEntry, type SupportMessage } from "./AdminDashboard";
 import { LiveChatWidget } from "./LiveChatWidget";
-import { UserPortal, type DirectMessage as PortalDirectMessage } from "./UserPortal";
-
+import { UserPortal, type DirectMessage as PortalDirectMessage, type NewPortalListing } from "./UserPortal";
 type AccountRole = "seeker" | "agent";
 type ActiveView = "marketplace" | "seeker-dash" | "agent-dash" | "admin-dash";
 type BoostTier = "None" | "Spotlight" | "Featured" | "VIP";
@@ -1117,9 +1116,37 @@ export default function App() {
             setDirectMessages(next);
             localStorage.setItem("hn_direct_chats_v1", JSON.stringify(next));
           }}
+          
           onUpdateWhatsApp={(newNumber: string) => {
             setCurrentUser({ ...currentUser, whatsapp: newNumber });
           }}
+          onCreateListing={(newProp: NewPortalListing) => {
+            const newItem: PropertyListing = {
+              id: `prop_${Date.now()}`,
+              title: newProp.title,
+              type: newProp.type,
+              location: newProp.location,
+              price: newProp.price,
+              ownerId: currentUser.id,
+              ownerName: currentUser.name,
+              whatsapp: newProp.whatsapp,
+              boostTier: newProp.boostTier,
+              boostExpiresAt: computeBoostExpiry(newProp.boostTier),
+              approved: false,
+              createdAt: Date.now(),
+            };
+            setListings((prev) => [newItem, ...prev]);
+            const boostNote =
+              newProp.boostTier !== "None"
+                ? ` | Boost: ${newProp.boostTier} | Ref: ${newProp.paymentRef || "N/A"}`
+                : "";
+            addLog(
+              "PORTAL_LISTING_CREATED",
+              `${currentUser.name} posted "${newItem.title}"${boostNote}.`
+            );
+            notify("Property submitted! Pending Admin approval.");
+          }}
+          onSignOut={() => {
           onSignOut={() => {
             setCurrentUser(null);
             setPortalOpen(false);
