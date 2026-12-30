@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Building2,
   CalendarCheck,
@@ -112,6 +112,11 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   const [paymentRef, setPaymentRef] = useState("");
   const [postNotice, setPostNotice] = useState("");
 
+  useEffect(() => {
+    setWhatsappInput(currentUser.whatsapp || "");
+    setListingWhatsapp(currentUser.whatsapp || "");
+  }, [currentUser.whatsapp]);
+
   const contacts = useMemo(
     () => users.filter((u) => u.email !== currentUser.email),
     [users, currentUser.email]
@@ -120,6 +125,13 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   const [selectedContactEmail, setSelectedContactEmail] = useState<string>(
     contacts[0]?.email || ""
   );
+
+  useEffect(() => {
+    if (!contacts.some((c) => c.email === selectedContactEmail)) {
+      setSelectedContactEmail(contacts[0]?.email || "");
+    }
+  }, [contacts, selectedContactEmail]);
+
   const [draft, setDraft] = useState("");
 
   const myListings = useMemo(
@@ -147,6 +159,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
 
   const initials = currentUser.name
     .split(" ")
+    .filter(Boolean)
     .map((p) => p[0])
     .join("")
     .slice(0, 2)
@@ -154,7 +167,10 @@ export const UserPortal: React.FC<UserPortalProps> = ({
 
   const handleSavePhone = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateWhatsApp(whatsappInput.trim());
+    const cleaned = whatsappInput.replace(/\D/g, "");
+    onUpdateWhatsApp(cleaned);
+    setWhatsappInput(cleaned);
+    setListingWhatsapp(cleaned);
     setSavedNotice("WhatsApp number updated.");
     setTimeout(() => setSavedNotice(""), 2500);
   };
@@ -190,6 +206,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     setBoostTier("None");
     setPaymentRef("");
     setPostNotice("Property submitted! It is now pending admin approval.");
+    setTab("listings");
     setTimeout(() => setPostNotice(""), 3500);
   };
 
@@ -270,6 +287,12 @@ export const UserPortal: React.FC<UserPortalProps> = ({
         </div>
 
         <div className="hn-portal-body">
+          {postNotice && tab !== "post" && (
+            <div className="hn-portal-card" style={{ color: "#0d3b2e", fontWeight: 600 }}>
+              {postNotice}
+            </div>
+          )}
+
           {tab === "overview" && (
             <>
               <div className="hn-portal-stats">
@@ -412,7 +435,6 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                       placeholder="Transfer Reference / Sender Name *"
                       value={paymentRef}
                       onChange={(e) => setPaymentRef(e.target.value)}
-                      required
                       style={{
                         width: "100%",
                         marginTop: 10,
