@@ -3,6 +3,7 @@ import "./App.css";
 import { AdminDashboard, type AppLogEntry, type SupportMessage } from "./AdminDashboard";
 import { LiveChatWidget } from "./LiveChatWidget";
 import { UserPortal, type DirectMessage as PortalDirectMessage, type NewPortalListing } from "./UserPortal";
+
 type AccountRole = "seeker" | "agent";
 type ActiveView = "marketplace" | "seeker-dash" | "agent-dash" | "admin-dash";
 type BoostTier = "None" | "Spotlight" | "Featured" | "VIP";
@@ -1116,7 +1117,6 @@ export default function App() {
             setDirectMessages(next);
             localStorage.setItem("hn_direct_chats_v1", JSON.stringify(next));
           }}
-          
           onUpdateWhatsApp={(newNumber: string) => {
             setCurrentUser({ ...currentUser, whatsapp: newNumber });
           }}
@@ -1147,7 +1147,6 @@ export default function App() {
             notify("Property submitted! Pending Admin approval.");
           }}
           onSignOut={() => {
-        
             setCurrentUser(null);
             setPortalOpen(false);
           }}
