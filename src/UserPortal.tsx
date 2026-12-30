@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Building2,
   CalendarCheck,
+  Camera,
   ClipboardList,
+  Globe,
   LogOut,
   MessageSquare,
   PhoneCall,
   PlusCircle,
   Search,
+  Trash2,
   UserCircle2,
   Video,
   X,
@@ -57,6 +60,15 @@ export interface PaymentSettings {
   vipPrice: number;
 }
 
+export interface ProfileBrandingUpdate {
+  whatsapp: string;
+  agencyOrBio: string;
+  avatarUrl?: string;
+  facebook?: string;
+  instagram?: string;
+  website?: string;
+}
+
 interface PortalUser {
   id: string;
   name: string;
@@ -64,6 +76,10 @@ interface PortalUser {
   whatsapp: string;
   role: "seeker" | "agent";
   agencyOrBio: string;
+  avatarUrl?: string;
+  facebook?: string;
+  instagram?: string;
+  website?: string;
 }
 
 interface PortalListing {
@@ -103,11 +119,23 @@ interface UserPortalProps {
   seekerRequests: SeekerRequest[];
   paymentSettings: PaymentSettings;
   onSendDirectMessage: (toEmail: string, text: string) => void;
-  onUpdateWhatsApp: (newNumber: string) => void;
+  onUpdateProfile: (update: ProfileBrandingUpdate) => void;
   onCreateListing: (listing: NewPortalListing) => void;
-  onCreateSeekerRequest: (req: Omit<SeekerRequest, "id" | "seekerId" | "seekerName" | "seekerEmail" | "createdAt">) => void;
+  onCreateSeekerRequest: (
+    req: Omit<
+      SeekerRequest,
+      "id" | "seekerId" | "seekerName" | "seekerEmail" | "createdAt"
+    >
+  ) => void;
   onSignOut: () => void;
   onClose: () => void;
+}
+
+function normalizeUrl(url?: string): string {
+  const clean = (url || "").trim();
+  if (!clean) return "";
+  if (/^https?:\/\//i.test(clean)) return clean;
+  return `https://${clean}`;
 }
 
 export const UserPortal: React.FC<UserPortalProps> = ({
@@ -119,7 +147,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   seekerRequests,
   paymentSettings,
   onSendDirectMessage,
-  onUpdateWhatsApp,
+  onUpdateProfile,
   onCreateListing,
   onCreateSeekerRequest,
   onSignOut,
@@ -155,7 +183,14 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   const [tab, setTab] = useState<
     "overview" | "post" | "requests" | "messages" | "listings" | "profile"
   >("overview");
+
+  // Profile & Branding state
   const [whatsappInput, setWhatsappInput] = useState(currentUser.whatsapp || "");
+  const [bioInput, setBioInput] = useState(currentUser.agencyOrBio || "");
+  const [avatarUrl, setAvatarUrl] = useState(currentUser.avatarUrl || "");
+  const [facebookInput, setFacebookInput] = useState(currentUser.facebook || "");
+  const [instagramInput, setInstagramInput] = useState(currentUser.instagram || "");
+  const [websiteInput, setWebsiteInput] = useState(currentUser.website || "");
   const [savedNotice, setSavedNotice] = useState("");
 
   // Post Property form state (Agents only)
@@ -182,7 +217,12 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     setWhatsappInput(currentUser.whatsapp || "");
     setListingWhatsapp(currentUser.whatsapp || "");
     setReqWhatsapp(currentUser.whatsapp || "");
-  }, [currentUser.whatsapp]);
+    setBioInput(currentUser.agencyOrBio || "");
+    setAvatarUrl(currentUser.avatarUrl || "");
+    setFacebookInput(currentUser.facebook || "");
+    setInstagramInput(currentUser.instagram || "");
+    setWebsiteInput(currentUser.website || "");
+  }, [currentUser]);
 
   useEffect(() => {
     if (!isAgent && (tab === "post" || tab === "listings")) {
@@ -246,6 +286,25 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     .slice(0, 2)
     .toUpperCase();
 
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setSavedNotice("Please choose an image smaller than 2MB.");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setAvatarUrl(reader.result);
+        setSavedNotice("Photo loaded — click Save Profile & Links to apply.");
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -280,15 +339,22 @@ export const UserPortal: React.FC<UserPortalProps> = ({
     e.target.value = "";
   };
 
-  const handleSavePhone = (e: React.FormEvent) => {
+  const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = whatsappInput.replace(/\D/g, "");
-    onUpdateWhatsApp(cleaned);
+    onUpdateProfile({
+      whatsapp: cleaned,
+      agencyOrBio: bioInput.trim(),
+      avatarUrl: avatarUrl || undefined,
+      facebook: facebookInput.trim() || undefined,
+      instagram: instagramInput.trim() || undefined,
+      website: websiteInput.trim() || undefined,
+    });
     setWhatsappInput(cleaned);
     setListingWhatsapp(cleaned);
     setReqWhatsapp(cleaned);
-    setSavedNotice("WhatsApp number updated.");
-    setTimeout(() => setSavedNotice(""), 2500);
+    setSavedNotice("Profile logo, bio, and social links saved!");
+    setTimeout(() => setSavedNotice(""), 3000);
   };
 
   const handleSend = (e: React.FormEvent) => {
@@ -351,24 +417,120 @@ export const UserPortal: React.FC<UserPortalProps> = ({
   };
 
   const selectedBoostPlan = boostOptions.find((b) => b.tier === boostTier);
+  const fbHref = normalizeUrl(currentUser.facebook);
+  const igHref = normalizeUrl(currentUser.instagram);
+  const webHref = normalizeUrl(currentUser.website);
 
   return (
     <div className="hn-portal-backdrop" onClick={onClose}>
       <div className="hn-portal-shell" onClick={(e) => e.stopPropagation()}>
-        <header className="hn-portal-header">
+        <header
+          className="hn-portal-header"
+          style={{
+            background: "linear-gradient(135deg, #0d3b2e 0%, #145340 60%, #09271e 100%)",
+            borderBottom: "2px solid #d4af37",
+          }}
+        >
           <div className="hn-portal-identity">
-            <div className="hn-portal-avatar">{initials || "HN"}</div>
+            <div
+              className="hn-portal-avatar"
+              style={{
+                width: 56,
+                height: 56,
+                overflow: "hidden",
+                padding: 0,
+                border: "2px solid #d4af37",
+                boxShadow: "0 4px 14px rgba(0,0,0,0.28)",
+              }}
+            >
+              {currentUser.avatarUrl ? (
+                <img
+                  src={currentUser.avatarUrl}
+                  alt={currentUser.name}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              ) : (
+                initials || "HN"
+              )}
+            </div>
             <div>
-              <h2 className="hn-portal-title">{currentUser.name}</h2>
+              <h2 className="hn-portal-title" style={{ letterSpacing: "0.01em" }}>
+                {currentUser.name}
+              </h2>
               <div className="hn-portal-sub">
                 <span className="hn-role-pill">{currentUser.role}</span>
                 <span>{currentUser.email}</span>
                 {currentUser.whatsapp && <span>WA: {currentUser.whatsapp}</span>}
               </div>
+              {(fbHref || igHref || webHref) && (
+                <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                  {fbHref && (
+                    <a
+                      href={fbHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        fontSize: 11,
+                        color: "#fef3c7",
+                        background: "rgba(255,255,255,0.14)",
+                        padding: "3px 9px",
+                        borderRadius: 999,
+                        textDecoration: "none",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Facebook ↗
+                    </a>
+                  )}
+                  {igHref && (
+                    <a
+                      href={igHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        fontSize: 11,
+                        color: "#fef3c7",
+                        background: "rgba(255,255,255,0.14)",
+                        padding: "3px 9px",
+                        borderRadius: 999,
+                        textDecoration: "none",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Instagram ↗
+                    </a>
+                  )}
+                  {webHref && (
+                    <a
+                      href={webHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        fontSize: 11,
+                        color: "#fef3c7",
+                        background: "rgba(255,255,255,0.14)",
+                        padding: "3px 9px",
+                        borderRadius: 999,
+                        textDecoration: "none",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Website ↗
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
           <div className="hn-portal-actions">
+            <button
+              type="button"
+              className="hn-portal-btn hn-portal-btn-gold"
+              onClick={() => setTab("profile")}
+            >
+              <Camera size={15} /> Logo &amp; Socials
+            </button>
             <button
               type="button"
               className="hn-portal-btn hn-portal-btn-danger"
@@ -409,7 +571,9 @@ export const UserPortal: React.FC<UserPortalProps> = ({
             onClick={() => setTab("requests")}
           >
             <ClipboardList size={16} />{" "}
-            {isAgent ? `Seeker Requests (${seekerRequests.length})` : `Post Request (${myRequests.length})`}
+            {isAgent
+              ? `Seeker Requests (${seekerRequests.length})`
+              : `Post Request (${myRequests.length})`}
           </button>
           <button
             type="button"
@@ -433,7 +597,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
             className={`hn-portal-tab ${tab === "profile" ? "active" : ""}`}
             onClick={() => setTab("profile")}
           >
-            <UserCircle2 size={16} /> Profile &amp; WhatsApp
+            <UserCircle2 size={16} /> Profile &amp; Branding
           </button>
         </div>
 
@@ -448,51 +612,82 @@ export const UserPortal: React.FC<UserPortalProps> = ({
             <>
               <div className="hn-portal-stats">
                 {isAgent ? (
-                  <div className="hn-portal-stat">
+                  <div className="hn-portal-stat" style={{ borderTop: "3px solid #0d3b2e" }}>
                     <span>My Listings</span>
                     <strong>{myListings.length}</strong>
                   </div>
                 ) : (
-                  <div className="hn-portal-stat">
+                  <div className="hn-portal-stat" style={{ borderTop: "3px solid #0d3b2e" }}>
                     <span>My Requests</span>
                     <strong>{myRequests.length}</strong>
                   </div>
                 )}
-                <div className="hn-portal-stat">
+                <div className="hn-portal-stat" style={{ borderTop: "3px solid #d4af37" }}>
                   <span>{isAgent ? "Inspection Requests" : "My Inspections"}</span>
                   <strong>{myInspections.length}</strong>
                 </div>
-                <div className="hn-portal-stat">
+                <div className="hn-portal-stat" style={{ borderTop: "3px solid #145340" }}>
                   <span>Direct Chats</span>
                   <strong>{directMessages.length}</strong>
                 </div>
               </div>
 
-              {!isAgent && (
-                <div
-                  className="hn-portal-card"
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 12,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div>
-                    <h3 style={{ margin: "0 0 4px" }}>Looking for a Home?</h3>
-                    <p style={{ margin: 0, fontSize: 13, color: "#5d7369" }}>
-                      Search listings, post a request of what you need, book inspections, and message agents directly.
-                    </p>
+              <div
+                className="hn-portal-card"
+                style={{
+                  background: "linear-gradient(120deg, #f4f8f5 0%, #ffffff 100%)",
+                  border: "1px solid #d5e2da",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 14,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                  <div
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: "50%",
+                      overflow: "hidden",
+                      background: "#0d3b2e",
+                      color: "#d4af37",
+                      fontWeight: 800,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      border: "2px solid #d4af37",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {currentUser.avatarUrl ? (
+                      <img
+                        src={currentUser.avatarUrl}
+                        alt={currentUser.name}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      initials || "HN"
+                    )}
                   </div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button
-                      type="button"
-                      className="hn-portal-btn hn-portal-btn-gold"
-                      onClick={() => setTab("requests")}
-                    >
-                      <ClipboardList size={15} /> Post a Request
-                    </button>
+                  <div>
+                    <h3 style={{ margin: "0 0 2px" }}>{currentUser.name}</h3>
+                    <div style={{ fontSize: 13, color: "#5d7369" }}>
+                      {currentUser.agencyOrBio ||
+                        "Add your logo/photo, bio, Facebook, Instagram, and website link to stand out."}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="hn-portal-btn hn-portal-btn-gold"
+                    onClick={() => setTab("profile")}
+                  >
+                    <Camera size={15} /> Customize Profile
+                  </button>
+                  {!isAgent && (
                     <button
                       type="button"
                       className="hn-portal-btn hn-portal-btn-primary"
@@ -500,9 +695,9 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                     >
                       <Search size={15} /> Browse Marketplace
                     </button>
-                  </div>
+                  )}
                 </div>
-              )}
+              </div>
 
               <div className="hn-portal-card">
                 <h3 style={{ marginTop: 0 }}>Recent Inspection Bookings</h3>
@@ -674,7 +869,7 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                                   /\D/g,
                                   ""
                                 )}?text=${encodeURIComponent(
-                                  `Hello ${r.seekerName}, I saw your ${r.propertyType} request in ${r.preferredLocation} (${r.budget}) on Home Naija.`
+                                  `Hello ${r.seekerName}, I saw your${r.propertyType} request in ${r.preferredLocation} (${r.budget}) on Home Naija.`
                                 )}`}
                                 target="_blank"
                                 rel="noreferrer"
@@ -789,352 +984,3 @@ export const UserPortal: React.FC<UserPortalProps> = ({
                               width: 20,
                               height: 20,
                               borderRadius: "50%",
-                              border: "none",
-                              background: "#991b1b",
-                              color: "#fff",
-                              fontSize: 12,
-                              cursor: "pointer",
-                            }}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    background: "#f4f8f5",
-                    border: "1px solid #d5e2da",
-                    borderRadius: 12,
-                    padding: 12,
-                  }}
-                >
-                  <label
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: "#0d3b2e",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <Video size={15} /> Property Tour Video (Link or Short Clip)
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="Paste YouTube, TikTok, or direct .mp4 video link (optional)"
-                    value={videoUrl.startsWith("blob:") ? "" : videoUrl}
-                    onChange={(e) => setVideoUrl(e.target.value)}
-                    style={{
-                      width: "100%",
-                      marginTop: 8,
-                      padding: "10px 12px",
-                      borderRadius: 9,
-                      border: "1px solid #cddbd3",
-                      background: "#fff",
-                    }}
-                  />
-                  <div style={{ marginTop: 8 }}>
-                    <input
-                      type="file"
-                      accept="video/*"
-                      onChange={handleVideoFileUpload}
-                      style={{ fontSize: 12 }}
-                    />
-                  </div>
-                  {videoUrl && (
-                    <div style={{ marginTop: 10 }}>
-                      {videoUrl.includes("youtube.com/watch") ||
-                      videoUrl.includes("youtu.be/") ? (
-                        <div style={{ fontSize: 12, color: "#0d3b2e", fontWeight: 600 }}>
-                          Video link attached: {videoUrl}
-                        </div>
-                      ) : (
-                        <video
-                          src={videoUrl}
-                          controls
-                          style={{
-                            width: "100%",
-                            maxHeight: 200,
-                            borderRadius: 10,
-                            background: "#000",
-                          }}
-                        />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setVideoUrl("")}
-                        className="hn-portal-btn hn-portal-btn-danger"
-                        style={{ marginTop: 6 }}
-                      >
-                        Remove Video
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div style={{ marginTop: 6 }}>
-                  <label style={{ fontSize: 13, fontWeight: 700, color: "#0d3b2e" }}>
-                    Optional Boost Plan (Get More Inquiries)
-                  </label>
-                  <select
-                    value={boostTier}
-                    onChange={(e) => setBoostTier(e.target.value as NewPortalListing["boostTier"])}
-                    style={{
-                      width: "100%",
-                      marginTop: 6,
-                      padding: "11px 14px",
-                      borderRadius: 10,
-                      border: "1px solid #cddbd3",
-                    }}
-                  >
-                    {boostOptions.map((opt) => (
-                      <option key={opt.tier} value={opt.tier}>
-                        {opt.label} — {opt.price} ({opt.note})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {boostTier !== "None" && (
-                  <div
-                    style={{
-                      background: "#fef9e7",
-                      border: "1px solid #f0d77a",
-                      borderRadius: 12,
-                      padding: 14,
-                      fontSize: 13,
-                    }}
-                  >
-                    <strong>Boost Payment: {selectedBoostPlan?.price}</strong>
-                    <div style={{ marginTop: 6, color: "#1f2937", lineHeight: 1.5 }}>
-                      <div><strong>Bank:</strong> {paymentSettings.bankName || "Set in Admin"}</div>
-                      <div><strong>Account Name:</strong> {paymentSettings.accountName || "Set in Admin"}</div>
-                      <div><strong>Account Number:</strong> {paymentSettings.accountNumber || "Set in Admin"}</div>
-                      {paymentSettings.instructions && (
-                        <div style={{ marginTop: 4, color: "#4b5563" }}>
-                          {paymentSettings.instructions}
-                        </div>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Transfer Reference / Sender Name *"
-                      value={paymentRef}
-                      onChange={(e) => setPaymentRef(e.target.value)}
-                      style={{
-                        width: "100%",
-                        marginTop: 10,
-                        padding: "10px 12px",
-                        borderRadius: 8,
-                        border: "1px solid #d4af37",
-                      }}
-                    />
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  className="hn-portal-btn hn-portal-btn-primary"
-                  style={{ width: "fit-content", padding: "11px 20px" }}
-                >
-                  <PlusCircle size={16} /> Submit Property Listing
-                </button>
-
-                {postNotice && (
-                  <p style={{ margin: 0, color: "#0d3b2e", fontWeight: 600 }}>
-                    {postNotice}
-                  </p>
-                )}
-              </form>
-            </div>
-          )}
-
-          {tab === "messages" && (
-            <div className="hn-chat-layout">
-              <div className="hn-chat-contacts">
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: "#5d7369",
-                    padding: "6px 10px",
-                  }}
-                >
-                  {isAgent ? "CONTACTS" : "AGENTS"} ({contacts.length})
-                </div>
-                {contacts.length === 0 ? (
-                  <p style={{ padding: 12, fontSize: 13, color: "#5d7369" }}>
-                    {isAgent
-                      ? "No other registered users yet."
-                      : "No registered agents yet."}
-                  </p>
-                ) : (
-                  contacts.map((c) => (
-                    <button
-                      key={c.email}
-                      type="button"
-                      className={`hn-chat-contact ${
-                        selectedContactEmail === c.email ? "active" : ""
-                      }`}
-                      onClick={() => setSelectedContactEmail(c.email)}
-                    >
-                      <strong>{c.name}</strong>
-                      <span style={{ fontSize: 12, color: "#5d7369" }}>
-                        {c.role} · {c.email}
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-
-              <div className="hn-chat-thread-panel">
-                <div
-                  style={{
-                    padding: "12px 18px",
-                    borderBottom: "1px solid #e2ebe5",
-                    fontWeight: 700,
-                  }}
-                >
-                  {selectedContactEmail || "Select a contact to message"}
-                </div>
-
-                <div className="hn-chat-messages">
-                  {activeThread.length === 0 ? (
-                    <p style={{ color: "#5d7369", fontSize: 14 }}>
-                      Start a direct conversation with this user.
-                    </p>
-                  ) : (
-                    activeThread.map((m) => (
-                      <div
-                        key={m.id}
-                        className={`hn-chat-bubble ${
-                          m.fromEmail === currentUser.email ? "mine" : "theirs"
-                        }`}
-                      >
-                        <div>{m.text}</div>
-                        <div style={{ fontSize: 11, opacity: 0.75, marginTop: 4 }}>
-                          {m.time}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <form className="hn-chat-form" onSubmit={handleSend}>
-                  <input
-                    type="text"
-                    placeholder="Write a direct message..."
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    disabled={!selectedContactEmail}
-                  />
-                  <button
-                    type="submit"
-                    className="hn-portal-btn hn-portal-btn-primary"
-                    disabled={!selectedContactEmail}
-                  >
-                    Send
-                  </button>
-                </form>
-              </div>
-            </div>
-          )}
-
-          {tab === "listings" && isAgent && (
-            <div>
-              {myListings.length === 0 ? (
-                <div className="hn-portal-card">
-                  <p style={{ margin: 0, color: "#5d7369" }}>
-                    You haven&apos;t posted any listings yet.
-                  </p>
-                </div>
-              ) : (
-                myListings.map((l) => (
-                  <div key={l.id} className="hn-portal-card">
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 12,
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                      }}
-                    >
-                      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                        {l.images && l.images[0] && (
-                          <img
-                            src={l.images[0]}
-                            alt={l.title}
-                            style={{
-                              width: 56,
-                              height: 44,
-                              objectFit: "cover",
-                              borderRadius: 8,
-                              border: "1px solid #cddbd3",
-                            }}
-                          />
-                        )}
-                        <div>
-                          <strong>{l.title}</strong>
-                          <div style={{ fontSize: 13, color: "#5d7369" }}>
-                            {l.location} · {l.type} · {l.price} · Boost: {l.boostTier}
-                            {l.videoUrl ? " · Video attached" : ""}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="hn-role-pill">
-                        {l.approved ? "Approved" : "Pending"}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {tab === "profile" && (
-            <div className="hn-portal-card">
-              <h3 style={{ marginTop: 0 }}>Profile &amp; WhatsApp Settings</h3>
-              <p style={{ fontSize: 14, color: "#4b6358" }}>
-                <strong>Bio / Agency:</strong> {currentUser.agencyOrBio || "—"}
-              </p>
-              <form
-                onSubmit={handleSavePhone}
-                style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}
-              >
-                <input
-                  type="text"
-                  value={whatsappInput}
-                  onChange={(e) => setWhatsappInput(e.target.value)}
-                  placeholder="2348012345678"
-                  style={{
-                    padding: "10px 14px",
-                    borderRadius: 10,
-                    border: "1px solid #cddbd3",
-                    minWidth: 240,
-                  }}
-                />
-                <button
-                  type="submit"
-                  className="hn-portal-btn hn-portal-btn-gold"
-                >
-                  <PhoneCall size={15} /> Save WhatsApp Number
-                </button>
-              </form>
-              {savedNotice && (
-                <p style={{ color: "#0d3b2e", fontWeight: 600, marginTop: 10 }}>
-                  {savedNotice}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
