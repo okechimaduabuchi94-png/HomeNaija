@@ -2,7 +2,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { AdminDashboard, type AppLogEntry, type SupportMessage } from "./AdminDashboard";
 import { LiveChatWidget } from "./LiveChatWidget";
-import { UserPortal, type DirectMessage as PortalDirectMessage, type NewPortalListing } from "./UserPortal";
+import {
+  UserPortal,
+  type DirectMessage as PortalDirectMessage,
+  type NewPortalListing,
+} from "./UserPortal";
 
 type AccountRole = "seeker" | "agent";
 type ActiveView = "marketplace" | "seeker-dash" | "agent-dash" | "admin-dash";
@@ -12,6 +16,7 @@ interface UserAccount {
   id: string;
   name: string;
   email: string;
+  password?: string;
   whatsapp: string;
   role: AccountRole;
   agencyOrBio: string;
@@ -30,6 +35,7 @@ interface PropertyListing {
   boostExpiresAt: number;
   approved: boolean;
   createdAt: number;
+  images?: string[];
 }
 
 interface InspectionBooking {
@@ -191,10 +197,12 @@ export default function App() {
     }
   });
 
-  // Registration & profile edit state
+  // Auth state (Login / Create Account)
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [regRole, setRegRole] = useState<AccountRole>("seeker");
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
   const [regWhatsapp, setRegWhatsapp] = useState("");
   const [regBio, setRegBio] = useState("");
   const [editWhatsapp, setEditWhatsapp] = useState("");
@@ -253,44 +261,61 @@ export default function App() {
 
   function handleRegister(e: React.FormEvent) {
     e.preventDefault();
-    if (!regName.trim() || !regEmail.trim()) {
-      notify("Enter your name and email.");
+    const emailClean = regEmail.trim().toLowerCase();
+    if (!emailClean || !regPassword.trim()) {
+      notify("Enter your email and password.");
       return;
     }
-    const cleanPhone = regWhatsapp.replace(/\D/g, "");
-    const existing = users.find(
-      (u) => u.email.toLowerCase() === regEmail.trim().toLowerCase()
-    );
-    const account: UserAccount = existing
-      ? {
-          ...existing,
-          name: regName.trim(),
-          whatsapp: cleanPhone || existing.whatsapp,
-          role: regRole,
-          agencyOrBio: regBio.trim(),
-        }
-      : {
-          id: `usr_${Date.now()}`,
-          name: regName.trim(),
-          email: regEmail.trim().toLowerCase(),
-          whatsapp: cleanPhone,
-          role: regRole,
-          agencyOrBio: regBio.trim(),
-        };
 
-    setUsers((prev) =>
-      existing
-        ? prev.map((u) => (u.id === existing.id ? account : u))
-        : [account, ...prev]
-    );
+    const existing = users.find((u) => u.email.toLowerCase() === emailClean);
+
+    if (authMode === "login") {
+      if (!existing) {
+        notify("No account found with that email. Switch to Create Account.");
+        return;
+      }
+      if (existing.password && existing.password !== regPassword) {
+        notify("Incorrect password.");
+        return;
+      }
+      setCurrentUser(existing);
+      setRegPassword("");
+      setPortalOpen(true);
+      addLog("USER_LOGGED_IN", `${existing.name} (${existing.role}) logged in.`);
+      notify(`Welcome back, ${existing.name}!`);
+      return;
+    }
+
+    if (!regName.trim()) {
+      notify("Enter your full name or agency name.");
+      return;
+    }
+    if (existing) {
+      notify("An account with this email already exists. Switch to Log In.");
+      return;
+    }
+
+    const cleanPhone = regWhatsapp.replace(/\D/g, "");
+    const account: UserAccount = {
+      id: `usr_${Date.now()}`,
+      name: regName.trim(),
+      email: emailClean,
+      password: regPassword,
+      whatsapp: cleanPhone,
+      role: regRole,
+      agencyOrBio: regBio.trim(),
+    };
+
+    setUsers((prev) => [account, ...prev]);
     setCurrentUser(account);
     setRegName("");
     setRegEmail("");
+    setRegPassword("");
     setRegWhatsapp("");
     setRegBio("");
     setPortalOpen(true);
-    addLog("USER_SIGNED_IN", `${account.name} (${account.role}) signed in.`);
-    notify(`Signed in as ${account.name} (${account.role}).`);
+    addLog("USER_REGISTERED", `${account.name} (${account.role}) registered.`);
+    notify(`Account created for ${account.name}!`);
   }
 
   function handleUpdateWhatsapp(e: React.FormEvent) {
@@ -342,6 +367,7 @@ export default function App() {
       boostExpiresAt: computeBoostExpiry(selectedBoost),
       approved: false,
       createdAt: Date.now(),
+      images: [],
     };
     setListings((prev) => [newItem, ...prev]);
     setTitle("");
@@ -357,7 +383,7 @@ export default function App() {
     e.preventDefault();
     if (!activeBookingProp) return;
     if (!currentUser) {
-      notify("Please register as a House Seeker first to book an inspection.");
+      notify("Please log in or register as a House Seeker first.");
       setActiveBookingProp(null);
       setView("seeker-dash");
       return;
@@ -390,7 +416,7 @@ export default function App() {
     e.preventDefault();
     if (!activeChatProp || !chatText.trim()) return;
     if (!currentUser) {
-      notify("Register first to send in-app messages.");
+      notify("Log in or register first to send in-app messages.");
       setActiveChatProp(null);
       setView("seeker-dash");
       return;
@@ -530,11 +556,12 @@ export default function App() {
               setPortalOpen(true);
             } else {
               setRegRole("agent");
+              setAuthMode("login");
               setView("agent-dash");
             }
           }}
         >
-          {currentUser ? `${currentUser.name} (${currentUser.role})` : "Register / Login"}
+          {currentUser ? `${currentUser.name} (${currentUser.role})` : "Log In / Register"}
         </button>
         <button
           className="menu-toggle"
@@ -570,6 +597,7 @@ export default function App() {
               className="secondary-hero-btn"
               onClick={() => {
                 setRegRole("seeker");
+                setAuthMode("register");
                 setView("seeker-dash");
               }}
             >
@@ -579,6 +607,7 @@ export default function App() {
               className="secondary-hero-btn"
               onClick={() => {
                 setRegRole("agent");
+                setAuthMode("register");
                 setView("agent-dash");
               }}
             >
@@ -614,7 +643,18 @@ export default function App() {
                   const saved = savedIds.includes(item.id);
                   return (
                     <div key={item.id} className="property-card">
-                      <div className="property-image house-one">
+                      <div
+                        className="property-image house-one"
+                        style={
+                          item.images && item.images.length > 0
+                            ? {
+                                backgroundImage: `url(${item.images[0]})`,
+                                backgroundSize: "cover",
+                                backgroundPosition: "center",
+                              }
+                            : undefined
+                        }
+                      >
                         <span>
                           {isBoosted ? `${item.boostTier} · ${item.type}` : item.type}
                         </span>
@@ -676,25 +716,57 @@ export default function App() {
             <div className="hn-dash-grid">
               <div className="hn-box">
                 <h3>
-                  {view === "agent-dash"
-                    ? "Agent Registration & WhatsApp Settings"
-                    : "Seeker Registration & WhatsApp Settings"}
+                  {authMode === "login"
+                    ? "Log In to Home Naija"
+                    : view === "agent-dash"
+                    ? "Create Agent Account"
+                    : "Create Seeker Account"}
                 </h3>
-                <form onSubmit={handleRegister} className="hn-form">
-                  <select
-                    value={regRole}
-                    onChange={(e) => setRegRole(e.target.value as AccountRole)}
+
+                <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                  <button
+                    type="button"
+                    className={authMode === "login" ? "primary-button" : "hn-btn-ghost"}
+                    style={{
+                      border: authMode === "login" ? "none" : undefined,
+                      cursor: "pointer",
+                    }}
+                    onClick={() => setAuthMode("login")}
                   >
-                    <option value="seeker">Register as House Seeker</option>
-                    <option value="agent">Register as Agent</option>
-                  </select>
-                  <input
-                    type="text"
-                    placeholder="Full Name / Agency Name *"
-                    value={regName}
-                    onChange={(e) => setRegName(e.target.value)}
-                    required
-                  />
+                    Log In
+                  </button>
+                  <button
+                    type="button"
+                    className={authMode === "register" ? "primary-button" : "hn-btn-ghost"}
+                    style={{
+                      border: authMode === "register" ? "none" : undefined,
+                      cursor: "pointer",
+                    }}
+                    onClick={() => setAuthMode("register")}
+                  >
+                    Create Account
+                  </button>
+                </div>
+
+                <form onSubmit={handleRegister} className="hn-form">
+                  {authMode === "register" && (
+                    <>
+                      <select
+                        value={regRole}
+                        onChange={(e) => setRegRole(e.target.value as AccountRole)}
+                      >
+                        <option value="seeker">Register as House Seeker</option>
+                        <option value="agent">Register as Agent</option>
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Full Name / Agency Name *"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        required
+                      />
+                    </>
+                  )}
                   <input
                     type="email"
                     placeholder="Email Address *"
@@ -703,32 +775,49 @@ export default function App() {
                     required
                   />
                   <input
-                    type="text"
-                    placeholder="WhatsApp Number (e.g. 2348012345678)"
-                    value={regWhatsapp}
-                    onChange={(e) => setRegWhatsapp(e.target.value)}
+                    type="password"
+                    placeholder="Password *"
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    required
                   />
-                  <input
-                    type="text"
-                    placeholder={
-                      regRole === "agent"
-                        ? "Areas covered (e.g. Port Harcourt, Lagos)"
-                        : "Preferred budget & locations"
-                    }
-                    value={regBio}
-                    onChange={(e) => setRegBio(e.target.value)}
-                  />
+                  {authMode === "register" && (
+                    <>
+                      <input
+                        type="text"
+                        placeholder="WhatsApp Number (e.g. 2348012345678)"
+                        value={regWhatsapp}
+                        onChange={(e) => setRegWhatsapp(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        placeholder={
+                          regRole === "agent"
+                            ? "Areas covered (e.g. Port Harcourt, Lagos)"
+                            : "Preferred budget & locations"
+                        }
+                        value={regBio}
+                        onChange={(e) => setRegBio(e.target.value)}
+                      />
+                    </>
+                  )}
                   <button
                     type="submit"
                     className="primary-button"
                     style={{ border: "none", cursor: "pointer" }}
                   >
-                    Save Account
+                    {authMode === "login" ? "Log In" : "Create Account"}
                   </button>
                 </form>
 
                 {currentUser && (
-                  <div style={{ marginTop: "20px", borderTop: "1px solid #e3ebe6", paddingTop: "16px" }}>
+                  <div
+                    style={{
+                      marginTop: "20px",
+                      borderTop: "1px solid #e3ebe6",
+                      paddingTop: "16px",
+                    }}
+                  >
                     <h4>Update My WhatsApp Number</h4>
                     <form onSubmit={handleUpdateWhatsapp} className="hn-pin-row">
                       <input
@@ -980,7 +1069,11 @@ export default function App() {
           className="hn-modal-backdrop"
           onClick={() => setActiveBookingProp(null)}
         >
-          <div className="hn-box" style={{ maxWidth: "440px", width: "100%" }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="hn-box"
+            style={{ maxWidth: "440px", width: "100%" }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3>Book Inspection</h3>
             <p className="hn-muted">
               {activeBookingProp.title} · Agent: {activeBookingProp.ownerName}
@@ -999,7 +1092,11 @@ export default function App() {
                 required
               />
               <div className="hn-card-row">
-                <button type="submit" className="primary-button" style={{ border: "none", cursor: "pointer" }}>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  style={{ border: "none", cursor: "pointer" }}
+                >
                   Send Booking Request
                 </button>
                 <button
@@ -1020,11 +1117,20 @@ export default function App() {
           className="hn-modal-backdrop"
           onClick={() => setActiveChatProp(null)}
         >
-          <div className="hn-box" style={{ maxWidth: "480px", width: "100%" }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="hn-box"
+            style={{ maxWidth: "480px", width: "100%" }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3>Direct Message — {activeChatProp.title}</h3>
-            <div className="hn-stack" style={{ maxHeight: "240px", overflowY: "auto", marginBottom: "12px" }}>
+            <div
+              className="hn-stack"
+              style={{ maxHeight: "240px", overflowY: "auto", marginBottom: "12px" }}
+            >
               {activeThreadMessages.length === 0 ? (
-                <p className="hn-muted">No messages yet. Say hello to {activeChatProp.ownerName}!</p>
+                <p className="hn-muted">
+                  No messages yet. Say hello to {activeChatProp.ownerName}!
+                </p>
               ) : (
                 activeThreadMessages.map((m) => (
                   <div key={m.id} className="hn-row-item">
@@ -1045,7 +1151,11 @@ export default function App() {
                 required
               />
               <div className="hn-card-row">
-                <button type="submit" className="primary-button" style={{ border: "none", cursor: "pointer" }}>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  style={{ border: "none", cursor: "pointer" }}
+                >
                   Send
                 </button>
                 <button
@@ -1134,6 +1244,7 @@ export default function App() {
               boostExpiresAt: computeBoostExpiry(newProp.boostTier),
               approved: false,
               createdAt: Date.now(),
+              images: newProp.images || [],
             };
             setListings((prev) => [newItem, ...prev]);
             const boostNote =
@@ -1175,8 +1286,3 @@ export default function App() {
             },
           ]);
           addLog("SUPPORT_MESSAGE", `User asked: ${text}`, "info");
-        }}
-      />
-    </>
-  );
-}
