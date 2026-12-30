@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { SupportMessage } from "./AdminDashboard";
+
 interface LiveChatWidgetProps {
   messages: SupportMessage[];
   onSendUserMessage: (text: string, autoReply: string) => void;
@@ -70,9 +71,10 @@ export const LiveChatWidget: React.FC<LiveChatWidgetProps> = ({
           >
             <div>
               <div style={{ fontWeight: 700, fontSize: 14 }}>Home Naija Live Support</div>
-              <div style={{ fontSize: 11, color: "#d4af37" }}>Instant Help & Admin Queue</div>
+              <div style={{ fontSize: 11, color: "#d4af37" }}>Instant Help &amp; Admin Queue</div>
             </div>
             <button
+              type="button"
               onClick={() => setOpen(false)}
               style={{
                 background: "transparent",
@@ -170,6 +172,7 @@ export const LiveChatWidget: React.FC<LiveChatWidgetProps> = ({
       )}
 
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
         style={{
           backgroundColor: "#0f2c1f",
