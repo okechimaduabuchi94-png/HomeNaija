@@ -215,7 +215,7 @@ export default function App() {
   const [listingWhatsapp, setListingWhatsapp] = useState("");
   const [selectedBoost, setSelectedBoost] = useState<BoostTier>("None");
 
-  // Direct message & inspection modal state
+  // Direct message, inspection & shareable detail modal state
   const [activeBookingProp, setActiveBookingProp] =
     useState<PropertyListing | null>(null);
   const [bookDate, setBookDate] = useState("");
@@ -224,6 +224,10 @@ export default function App() {
   const [activeChatProp, setActiveChatProp] =
     useState<PropertyListing | null>(null);
   const [chatText, setChatText] = useState("");
+
+  const [activeDetailProp, setActiveDetailProp] =
+    useState<PropertyListing | null>(null);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   // Filters & Admin
   const [search, setSearch] = useState("");
@@ -254,9 +258,43 @@ export default function App() {
     localStorage.setItem(STORAGE_KEYS.messages, JSON.stringify(messages));
   }, [messages]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sharedId = params.get("property");
+    if (!sharedId) return;
+    const found = listings.find((l) => l.id === sharedId);
+    if (found) {
+      setActiveDetailProp(found);
+      setActivePhotoIndex(0);
+    }
+  }, [listings]);
+
   function notify(msg: string) {
     setToast(msg);
     window.setTimeout(() => setToast(""), 3500);
+  }
+
+  function openPropertyDetail(item: PropertyListing) {
+    setActiveDetailProp(item);
+    setActivePhotoIndex(0);
+    const url = new URL(window.location.href);
+    url.searchParams.set("property", item.id);
+    window.history.replaceState({}, "", url.toString());
+  }
+
+  function closePropertyDetail() {
+    setActiveDetailProp(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("property");
+    window.history.replaceState({}, "", url.toString());
+  }
+
+  function handleCopyShareLink(item: PropertyListing) {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?property=${item.id}`;
+    navigator.clipboard
+      ?.writeText(shareUrl)
+      .then(() => notify("Share link copied! Paste it on WhatsApp or social media."))
+      .catch(() => notify(`Share link: ${shareUrl}`));
   }
 
   function handleRegister(e: React.FormEvent) {
@@ -645,26 +683,46 @@ export default function App() {
                     <div key={item.id} className="property-card">
                       <div
                         className="property-image house-one"
-                        style={
-                          item.images && item.images.length > 0
+                        onClick={() => openPropertyDetail(item)}
+                        style={{
+                          cursor: "pointer",
+                          ...(item.images && item.images.length > 0
                             ? {
                                 backgroundImage: `url(${item.images[0]})`,
                                 backgroundSize: "cover",
                                 backgroundPosition: "center",
                               }
-                            : undefined
-                        }
+                            : {}),
+                        }}
                       >
                         <span>
                           {isBoosted ? `${item.boostTier} · ${item.type}` : item.type}
                         </span>
                       </div>
                       <div className="property-info">
-                        <h3>{item.title}</h3>
+                        <h3
+                          style={{ cursor: "pointer" }}
+                          onClick={() => openPropertyDetail(item)}
+                        >
+                          {item.title}
+                        </h3>
                         <p>{item.location}</p>
                         <strong>{item.price}</strong>
                         <p className="hn-meta-line">Agent: {item.ownerName}</p>
                         <div className="hn-card-row">
+                          <button
+                            className="primary-button"
+                            style={{ border: "none", cursor: "pointer" }}
+                            onClick={() => openPropertyDetail(item)}
+                          >
+                            View Details
+                          </button>
+                          <button
+                            className="hn-btn-ghost"
+                            onClick={() => handleCopyShareLink(item)}
+                          >
+                            Share
+                          </button>
                           <button
                             className="primary-button"
                             style={{ border: "none", cursor: "pointer" }}
@@ -1064,6 +1122,138 @@ export default function App() {
         )}
       </main>
 
+      {activeDetailProp && (
+        <div className="hn-modal-backdrop" onClick={closePropertyDetail}>
+          <div
+            className="hn-box"
+            style={{
+              maxWidth: "680px",
+              width: "100%",
+              maxHeight: "90vh",
+              overflowY: "auto",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {activeDetailProp.images && activeDetailProp.images.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <img
+                  src={
+                    activeDetailProp.images[activePhotoIndex] ||
+                    activeDetailProp.images[0]
+                  }
+                  alt={activeDetailProp.title}
+                  style={{
+                    width: "100%",
+                    height: 280,
+                    objectFit: "cover",
+                    borderRadius: 12,
+                  }}
+                />
+                {activeDetailProp.images.length > 1 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 8,
+                      marginTop: 8,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    {activeDetailProp.images.map((src, idx) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`thumb-${idx}`}
+                        onClick={() => setActivePhotoIndex(idx)}
+                        style={{
+                          width: 68,
+                          height: 52,
+                          objectFit: "cover",
+                          borderRadius: 8,
+                          cursor: "pointer",
+                          border:
+                            idx === activePhotoIndex
+                              ? "2px solid #0d3b2e"
+                              : "1px solid #cddbd3",
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <span className="hn-role-pill">{activeDetailProp.type}</span>
+                <h2 style={{ margin: "8px 0 4px" }}>{activeDetailProp.title}</h2>
+                <p className="hn-muted" style={{ margin: 0 }}>
+                  {activeDetailProp.location}
+                </p>
+              </div>
+              <strong style={{ fontSize: 22, color: "#0d3b2e" }}>
+                {activeDetailProp.price}
+              </strong>
+            </div>
+
+            <p style={{ marginTop: 12, fontSize: 14 }}>
+              <strong>Listed by:</strong> {activeDetailProp.ownerName} ·{" "}
+              <strong>Listing ID:</strong> {activeDetailProp.id}
+            </p>
+
+            <div className="hn-card-row" style={{ marginTop: 16 }}>
+              <button
+                className="primary-button"
+                style={{ border: "none", cursor: "pointer" }}
+                onClick={() => {
+                  const target = activeDetailProp;
+                  closePropertyDetail();
+                  setActiveBookingProp(target);
+                }}
+              >
+                Book Inspection
+              </button>
+              <button
+                className="hn-btn-ghost"
+                onClick={() => {
+                  const target = activeDetailProp;
+                  closePropertyDetail();
+                  setActiveChatProp(target);
+                }}
+              >
+                Message Agent
+              </button>
+              <a
+                href={getWhatsAppHref(
+                  activeDetailProp.whatsapp,
+                  `Hello ${activeDetailProp.ownerName}, I saw "${activeDetailProp.title}" in ${activeDetailProp.location} (${activeDetailProp.price}) on Home Naija.`
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="hn-btn-ghost"
+              >
+                WhatsApp
+              </a>
+              <button
+                className="hn-btn-ghost"
+                onClick={() => handleCopyShareLink(activeDetailProp)}
+              >
+                Copy Share Link
+              </button>
+              <button className="hn-btn-ghost" onClick={closePropertyDetail}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeBookingProp && (
         <div
           className="hn-modal-backdrop"
@@ -1286,3 +1476,8 @@ export default function App() {
             },
           ]);
           addLog("SUPPORT_MESSAGE", `User asked: ${text}`, "info");
+        }}
+      />
+    </>
+  );
+}
